@@ -1,0 +1,86 @@
+package cli
+
+import (
+	"bytes"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/ParallaxNorth/relik/internal/ui"
+)
+
+func newTestApp(t *testing.T) (*App, *bytes.Buffer, *bytes.Buffer) {
+	t.Helper()
+	t.Setenv("RELIK_CONFIG", filepath.Join(t.TempDir(), "relik.conf"))
+	t.Setenv("RELIK_DATA_DIR", filepath.Join(t.TempDir(), "data"))
+	var out, errOut bytes.Buffer
+	app := &App{UI: ui.New(&out, &errOut), stdin: strings.NewReader("")}
+	return app, &out, &errOut
+}
+
+func TestVersionCommand(t *testing.T) {
+	app, out, _ := newTestApp(t)
+	root := NewRootCmd(app)
+	root.SetArgs([]string{"--color", "never", "version"})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("version error: %v", err)
+	}
+	if !strings.Contains(out.String(), "relik ") || !strings.Contains(out.String(), "Default image:") {
+		t.Fatalf("unexpected version output: %q", out.String())
+	}
+}
+
+func TestUsageErrors(t *testing.T) {
+	tests := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"clone", "one"}, "usage: relik clone <container> <new_container>"},
+		{[]string{"list", "extra"}, "usage: relik list"},
+		{[]string{"image"}, "usage: relik image <list|rm|prune> ..."},
+		{[]string{"image", "bogus"}, "unknown image command 'bogus'"},
+		{[]string{"a", "b"}, "too many arguments"},
+		{[]string{"rm", "bad name"}, "invalid name 'bad name'"},
+		{[]string{"--shell", "fish", "enter", "work"}, "invalid shell 'fish'"},
+		{[]string{"--mount", "/tmp:relative", "enter", "work"}, "must be an absolute path"},
+		{[]string{"--mount", "/tmp:/", "enter", "work"}, "refusing to mount over container root"},
+		{[]string{"--mount", "/tmp:relative", "work"}, "must be an absolute path"},
+		{[]string{"rmi", "bad/name"}, "not a relik clone image"},
+	}
+	for _, tc := range tests {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			app, _, _ := newTestApp(t)
+			root := NewRootCmd(app)
+			root.SetArgs(append([]string{"--color", "never"}, tc.args...))
+			err := root.Execute()
+			if err == nil {
+				t.Fatalf("expected error containing %q", tc.want)
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %q, want substring %q", err.Error(), tc.want)
+			}
+		})
+	}
+}
+
+func TestMountFlagParsing(t *testing.T) {
+	app, _, _ := newTestApp(t)
+	root := NewRootCmd(app)
+	root.SetArgs([]string{"--color", "never", "--mount", "/tmp:/CTF:ro", "-v", "/var:/var", "version"})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	mounts, err := app.parseMounts()
+	if err != nil {
+		t.Fatalf("parseMounts error: %v", err)
+	}
+	if len(mounts) != 2 {
+		t.Fatalf("got %d mounts, want 2", len(mounts))
+	}
+	if mounts[0].Target != "/CTF" || mounts[0].Mode != "ro" {
+		t.Fatalf("first mount = %+v", mounts[0])
+	}
+	if mounts[1].Target != "/var" {
+		t.Fatalf("second mount = %+v", mounts[1])
+	}
+}

@@ -1,0 +1,213 @@
+//go:build !windows
+
+package docker
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/ParallaxNorth/relik/internal/relik"
+)
+
+func writeFakeDocker(t *testing.T, body string) string {
+	t.Helper()
+	dir := t.TempDir()
+	script := filepath.Join(dir, "fake-docker")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\n"+body), 0o755); err != nil {
+		t.Fatalf("write fake docker: %v", err)
+	}
+	return script
+}
+
+func TestCreateContainerArgs(t *testing.T) {
+	argsFile := filepath.Join(t.TempDir(), "args.txt")
+	t.Setenv("FAKE_DOCKER_ARGS", argsFile)
+	script := writeFakeDocker(t, `printf '%s\n' "$@" > "$FAKE_DOCKER_ARGS"`+"\n")
+	client := NewWithPrefix(script)
+
+	err := client.CreateContainer(CreateOptions{
+		Name:     "relik-test",
+		Hostname: "test",
+		Image:    "example/image:latest",
+		Start:    true,
+		Mounts: []relik.Mount{
+			{Host: "/host/ctf", Target: "/CTF"},
+			{Host: "/host/ro", Target: "/ro", Mode: "ro"},
+		},
+		ExtraLabels: []Label{
+			{Key: "relik.clone", Value: "true"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateContainer error: %v", err)
+	}
+
+	data, err := os.ReadFile(argsFile)
+	if err != nil {
+		t.Fatalf("read args: %v", err)
+	}
+	got := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
+	want := []string{
+		"run", "-dit",
+		"--name", "relik-test",
+		"--label", "relik.managed=true",
+		"--cap-add", "NET_ADMIN",
+		"--device", "/dev/net/tun",
+		"--init",
+		"--hostname", "test",
+		"--volume", "/host/ctf:/CTF",
+		"--volume", "/host/ro:/ro:ro",
+		"--label", "relik.clone=true",
+		"example/image:latest",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("args mismatch\ngot:  %q\nwant: %q", got, want)
+	}
+}
+
+func TestCreateContainerStopped(t *testing.T) {
+	argsFile := filepath.Join(t.TempDir(), "args.txt")
+	t.Setenv("FAKE_DOCKER_ARGS", argsFile)
+	script := writeFakeDocker(t, `printf '%s\n' "$@" > "$FAKE_DOCKER_ARGS"`+"\n")
+	client := NewWithPrefix(script)
+
+	err := client.CreateContainer(CreateOptions{
+		Name:     "relik-copy",
+		Hostname: "copy",
+		Image:    "relik-clone:copy",
+		Start:    false,
+	})
+	if err != nil {
+		t.Fatalf("CreateContainer error: %v", err)
+	}
+	data, err := os.ReadFile(argsFile)
+	if err != nil {
+		t.Fatalf("read args: %v", err)
+	}
+	if !strings.HasPrefix(string(data), "create\n-it\n") {
+		t.Fatalf("unexpected args: %q", string(data))
+	}
+}
+
+func TestListContainersParses(t *testing.T) {
+	script := writeFakeDocker(t, `cat <<'EOF'
+relik-default|ghcr.io/parallaxnorth/relik:latest|running|Up 2 hours|||2024-01-02 03:04:05 +0000 UTC
+relik-work|relik-clone:work|exited|Exited (0) 1 hour ago|true|default|2024-02-03 04:05:06 +0000 UTC
+EOF
+`)
+	client := NewWithPrefix(script)
+	containers, err := client.ListContainers()
+	if err != nil {
+		t.Fatalf("ListContainers error: %v", err)
+	}
+	if len(containers) != 2 {
+		t.Fatalf("got %d containers, want 2", len(containers))
+	}
+	if containers[0].FullName != "relik-default" || containers[0].CloneFlag != "" {
+		t.Fatalf("first container = %+v", containers[0])
+	}
+	if containers[1].CloneFlag != "true" || containers[1].CloneSource != "default" {
+		t.Fatalf("second container = %+v", containers[1])
+	}
+}
+
+func TestCommandErrorDetail(t *testing.T) {
+	script := writeFakeDocker(t, "echo 'daemon exploded' >&2\nexit 1\n")
+	client := NewWithPrefix(script)
+	err := client.StartContainer("relik-default")
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	cmdErr, ok := err.(*CommandError)
+	if !ok {
+		t.Fatalf("error type = %T, want *CommandError", err)
+	}
+	if cmdErr.Detail() != "daemon exploded" {
+		t.Fatalf("Detail = %q", cmdErr.Detail())
+	}
+}
+
+func TestCreateContainerOptions(t *testing.T) {
+	argsFile := filepath.Join(t.TempDir(), "args.txt")
+	t.Setenv("FAKE_DOCKER_ARGS", argsFile)
+	script := writeFakeDocker(t, `printf '%s\n' "$@" > "$FAKE_DOCKER_ARGS"`+"\n")
+	client := NewWithPrefix(script)
+
+	err := client.CreateContainer(CreateOptions{
+		Name:        "relik-custom",
+		Hostname:    "custom",
+		Image:       "example/custom:latest",
+		Start:       true,
+		DisableTun:  true,
+		ShmSize:     "1g",
+		Ports:       []string{"127.0.0.1::6080"},
+		Env:         []string{"RELIK_NOVNC=false", "RELIK_VNC_PASSWORD=abcdefgh"},
+		ExtraLabels: []Label{{Key: "relik.novnc", Value: "false"}},
+		Entrypoint:  "/bin/sleep",
+		Command:     []string{"infinity"},
+	})
+	if err != nil {
+		t.Fatalf("CreateContainer error: %v", err)
+	}
+	data, err := os.ReadFile(argsFile)
+	if err != nil {
+		t.Fatalf("read args: %v", err)
+	}
+	got := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
+	want := []string{
+		"run", "-dit",
+		"--name", "relik-custom",
+		"--label", "relik.managed=true",
+		"--cap-add", "NET_ADMIN",
+		"--init",
+		"--shm-size", "1g",
+		"--hostname", "custom",
+		"--publish", "127.0.0.1::6080",
+		"--env", "RELIK_NOVNC=false",
+		"--env", "RELIK_VNC_PASSWORD=abcdefgh",
+		"--entrypoint", "/bin/sleep",
+		"--label", "relik.novnc=false",
+		"example/custom:latest",
+		"infinity",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("args mismatch\ngot:  %q\nwant: %q", got, want)
+	}
+}
+
+func TestInspectHelpers(t *testing.T) {
+	var inspect ContainerInspect
+	inspect.Config.Env = []string{"FOO=bar", "RELIK_VNC_PASSWORD=secretpw"}
+	inspect.NetworkSettings.Ports = map[string][]PortBinding{
+		"6080/tcp": {{HostIP: "0.0.0.0", HostPort: "49152"}},
+	}
+	inspect.Mounts = []ContainerMount{
+		{Source: "/host/logs", Destination: "/var/log/relik", Mode: "rw", RW: true},
+		{Source: "/host/res", Destination: "/opt/relik/resources", Mode: "ro", RW: false},
+	}
+	if got := inspect.EnvValue("RELIK_VNC_PASSWORD"); got != "secretpw" {
+		t.Errorf("EnvValue = %q, want secretpw", got)
+	}
+	if got := inspect.EnvValue("MISSING"); got != "" {
+		t.Errorf("EnvValue missing = %q, want empty", got)
+	}
+	host, port, ok := inspect.PublishedPort("6080")
+	if !ok || host != "127.0.0.1" || port != "49152" {
+		t.Errorf("PublishedPort = %q/%q/%t, want 127.0.0.1/49152/true", host, port, ok)
+	}
+	if _, _, ok := inspect.PublishedPort("9999"); ok {
+		t.Error("PublishedPort for unpublished port = true")
+	}
+	if !inspect.HasMount("/var/log/relik") || inspect.HasMount("/missing") {
+		t.Error("HasMount returned wrong result")
+	}
+	if got := inspect.Mounts[0].VolumeSpec(); got != "/host/logs:/var/log/relik:rw" {
+		t.Errorf("VolumeSpec rw = %q", got)
+	}
+	if got := inspect.Mounts[1].VolumeSpec(); got != "/host/res:/opt/relik/resources:ro" {
+		t.Errorf("VolumeSpec ro = %q", got)
+	}
+}

@@ -1,0 +1,9 @@
+# Build context excludes for the container image
+.git
+.github
+dist
+relik
+relik.exe
+*.md
+__pycache__
+*.pyc

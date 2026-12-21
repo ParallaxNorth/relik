@@ -1,0 +1,13 @@
+relik
+Copyright 2026 ParallaxNorth
+
+This product is licensed under the Apache License, Version 2.0.
+See the LICENSE file for the full license text.
+
+This product includes third-party software. Third-party license notices
+for the relik binaries are in THIRD_PARTY_NOTICES. Additional notices for
+software distributed in the relik container image are in
+image/CONTAINER-NOTICES and are installed in the image under
+/usr/share/doc/relik/.
+
+Source code: https://github.com/ParallaxNorth/relik

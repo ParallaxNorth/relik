@@ -1,0 +1,69 @@
+#!/bin/bash
+set -euo pipefail
+
+if [ "${RELIK_NOVNC:-false}" != "true" ]; then
+  exec sleep infinity
+fi
+
+if [ -z "${RELIK_VNC_PASSWORD:-}" ]; then
+  echo "relik-start: RELIK_VNC_PASSWORD is required when RELIK_NOVNC=true" >&2
+  exit 1
+fi
+
+export HOME="${HOME:-/root}"
+export DISPLAY=:1
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/runtime-root}"
+
+log_dir=/tmp/relik
+mkdir -p "$log_dir" "$HOME/.vnc" "$XDG_RUNTIME_DIR" /tmp/.X11-unix
+chmod 700 "$HOME/.vnc" "$XDG_RUNTIME_DIR"
+chmod 1777 /tmp/.X11-unix
+rm -f /tmp/.X1-lock /tmp/.X11-unix/X1
+
+# VNC authentication only uses the first 8 characters. The CLI generates an
+# 8-character password and passes it in RELIK_VNC_PASSWORD.
+printf '%s\n' "$RELIK_VNC_PASSWORD" | tigervncpasswd -f > "$HOME/.vnc/passwd"
+chmod 600 "$HOME/.vnc/passwd"
+
+Xtigervnc :1 \
+  -localhost \
+  -geometry 1920x1080 \
+  -depth 24 \
+  -PasswordFile "$HOME/.vnc/passwd" \
+  -SecurityTypes VncAuth \
+  >"$log_dir/vnc.log" 2>&1 &
+vnc_pid=$!
+
+ready=0
+for _ in $(seq 1 100); do
+  if ! kill -0 "$vnc_pid" 2>/dev/null; then
+    break
+  fi
+  if [ -S /tmp/.X11-unix/X1 ]; then
+    ready=1
+    break
+  fi
+  sleep 0.1
+done
+if [ "$ready" -ne 1 ]; then
+  echo "relik-start: Xtigervnc failed to start" >&2
+  cat "$log_dir/vnc.log" >&2 || true
+  exit 1
+fi
+
+openbox >"$log_dir/openbox.log" 2>&1 &
+wm_pid=$!
+
+websockify --web=/usr/share/novnc 0.0.0.0:6080 127.0.0.1:5901 \
+  >"$log_dir/websockify.log" 2>&1 &
+ws_pid=$!
+
+cleanup() {
+  trap - EXIT TERM INT
+  kill "$ws_pid" "$wm_pid" "$vnc_pid" 2>/dev/null || true
+  wait "$ws_pid" "$wm_pid" "$vnc_pid" 2>/dev/null || true
+}
+trap cleanup EXIT
+trap 'exit 0' TERM INT
+
+wait "$ws_pid"

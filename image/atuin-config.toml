@@ -1,0 +1,4 @@
+# Relik default Atuin configuration
+# Disable network features for offline/CTF use.
+auto_sync = false
+update_check = false

@@ -1,0 +1,12 @@
+retire.js for Firefox
+Copyright 2018-2026 Francesco De Stefano
+
+This product includes software and data from the Retire.js project
+(https://github.com/RetireJS/retire.js):
+  - lib/retire-core.js   (detection core, node/lib/retire.js, version 6.1.0)
+  - data/jsrepository.json (vulnerability repository, jsrepository-v6.json)
+Copyright 2018 Erlend Oftedal and the Retire.js contributors.
+Licensed under the Apache License, Version 2.0.
+
+Optional vulnerability lookups use the OSV.dev API (https://osv.dev/),
+whose data is published under the CC-BY 4.0 licence.

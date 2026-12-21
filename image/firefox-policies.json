@@ -1,0 +1,148 @@
+{
+  "policies": {
+    "DisableTelemetry": true,
+    "DisableFirefoxStudies": true,
+    "DisablePocket": true,
+    "DisplayBookmarksToolbar": "always",
+    "ManagedBookmarks": [
+      {
+        "toplevel_name": "Relik Bookmarks"
+      },
+      {
+        "name": "References",
+        "children": [
+          {
+            "url": "https://book.hacktricks.wiki/",
+            "name": "HackTricks"
+          },
+          {
+            "url": "https://www.thehacker.recipes/",
+            "name": "The Hacker Recipes"
+          },
+          {
+            "url": "https://github.com/swisskyrepo/PayloadsAllTheThings",
+            "name": "PayloadsAllTheThings"
+          },
+          {
+            "url": "https://gtfobins.github.io/",
+            "name": "GTFOBins"
+          },
+          {
+            "url": "https://lolbas-project.github.io/",
+            "name": "LOLBAS"
+          },
+          {
+            "url": "https://portswigger.net/web-security",
+            "name": "PortSwigger Web Security Academy"
+          },
+          {
+            "url": "https://github.com/danielmiessler/SecLists",
+            "name": "SecLists"
+          },
+          {
+            "url": "https://www.kali.org/tools/",
+            "name": "Kali Tools"
+          },
+          {
+            "url": "https://www.exploit-db.com/",
+            "name": "Exploit-DB"
+          },
+          {
+            "url": "https://attack.mitre.org/",
+            "name": "MITRE ATT&CK"
+          },
+          {
+            "url": "https://owasp.org/www-project-web-security-testing-guide/",
+            "name": "OWASP WSTG"
+          }
+        ]
+      },
+      {
+        "name": "Tools",
+        "children": [
+          {
+            "url": "https://gchq.github.io/CyberChef/",
+            "name": "CyberChef"
+          },
+          {
+            "url": "https://www.revshells.com/",
+            "name": "Reverse Shell Generator"
+          },
+          {
+            "url": "https://regex101.com/",
+            "name": "Regex101"
+          },
+          {
+            "url": "file:///opt/relik/resources",
+            "name": "Local Resources"
+          }
+        ]
+      },
+      {
+        "name": "CTF",
+        "children": [
+          {
+            "url": "https://www.hackthebox.com/",
+            "name": "Hack The Box"
+          },
+          {
+            "url": "https://tryhackme.com/",
+            "name": "TryHackMe"
+          },
+          {
+            "url": "https://www.root-me.org/",
+            "name": "Root Me"
+          },
+          {
+            "url": "https://ctftime.org/",
+            "name": "CTFtime"
+          }
+        ]
+      }
+    ],
+    "ExtensionSettings": {
+      "foxyproxy@eric.h.jung": {
+        "installation_mode": "normal_installed",
+        "install_url": "file:///opt/firefox/extensions/foxyproxy_standard-9.10.xpi",
+        "default_area": "navbar"
+      },
+      "user-agent-switcher@ninetailed.ninja": {
+        "installation_mode": "normal_installed",
+        "install_url": "file:///opt/firefox/extensions/uaswitcher-1.4.117.xpi"
+      },
+      "{c3c10168-4186-445c-9c5b-63f12b8e2c87}": {
+        "installation_mode": "normal_installed",
+        "install_url": "file:///opt/firefox/extensions/cookie_editor-1.13.0.xpi",
+        "default_area": "navbar"
+      },
+      "@testpilot-containers": {
+        "installation_mode": "normal_installed",
+        "install_url": "file:///opt/firefox/extensions/multi_account_containers-8.4.1.xpi"
+      },
+      "{84cbda23-345f-4e74-9695-9a52b9599dc0}": {
+        "installation_mode": "normal_installed",
+        "install_url": "file:///opt/firefox/extensions/dotgit-6.0.xpi"
+      },
+      "jsonview@brh.numbera.com": {
+        "installation_mode": "normal_installed",
+        "install_url": "file:///opt/firefox/extensions/jsonview-3.2.0.xpi"
+      },
+      "@retire.js": {
+        "installation_mode": "normal_installed",
+        "install_url": "file:///opt/firefox/extensions/retire_js-3.1.1.xpi"
+      },
+      "hackbar@siralidadi": {
+        "installation_mode": "normal_installed",
+        "install_url": "file:///opt/firefox/extensions/hackbar-1.0.1.xpi"
+      }
+    },
+    "UserMessaging": {
+      "WhatsNew": false,
+      "ExtensionRecommendations": false,
+      "FeatureRecommendations": false,
+      "UrlbarInterventions": false,
+      "SkipOnboarding": true,
+      "MoreFromMozilla": false
+    }
+  }
+}

@@ -1,0 +1,83 @@
+# relik default zsh configuration
+
+# History
+HISTFILE="${HISTFILE:-$HOME/.zsh_history}"
+HISTSIZE=100000
+SAVEHIST=100000
+setopt append_history
+setopt hist_expire_dups_first
+setopt hist_ignore_dups
+setopt hist_ignore_space
+setopt hist_verify
+setopt inc_append_history
+setopt share_history
+
+# Editing and navigation
+setopt autocd
+setopt extended_glob
+setopt interactive_comments
+bindkey -e 2>/dev/null || true
+# Treat Ctrl-[ (the terminal escape character) as Escape on the command line.
+bindkey -M emacs '^[' send-break
+
+# Completion
+autoload -Uz compinit
+compinit
+
+# User binaries and scripts from the host resources directory
+typeset -U path PATH
+path=("/opt/relik/resources" $path)
+export PATH
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/runtime-root}"
+
+# Aliases
+alias reload='source $HOME/.zshrc'
+alias ll='ls -lh --color=auto'
+alias la='ls -lah --color=auto'
+alias ars='arsenal-ng'
+alias lb='lootbox'
+
+# Two-line prompt with current time and git status
+autoload -Uz colors && colors
+autoload -Uz vcs_info
+autoload -Uz add-zsh-hook
+setopt PROMPT_SUBST
+zstyle ':vcs_info:git:*' check-for-changes true
+zstyle ':vcs_info:git:*' stagedstr '%F{green}+%f'
+zstyle ':vcs_info:git:*' unstagedstr '%F{red}*%f'
+zstyle ':vcs_info:git:*' formats ' %F{yellow}(%b)%f%c%u'
+zstyle ':vcs_info:git:*' actionformats ' %F{yellow}(%b|%a)%f%c%u'
+add-zsh-hook precmd vcs_info
+PROMPT='%F{cyan}┌──[%F{yellow}%D{%H:%M:%S %Z}%F{cyan}]─[%F{green}%n@%m%F{cyan}]─[%F{blue}%~%F{cyan}]${vcs_info_msg_0_}
+%F{cyan}└─%f %(?.%F{green}.%F{red})%#%f '
+RPROMPT=''
+
+# Atuin shell history integration
+if command -v atuin >/dev/null 2>&1; then
+  eval "$(atuin init zsh)"
+  # Make Ctrl-P recall history the same way the up arrow does.
+  bindkey -M emacs '^P' atuin-up-search
+  bindkey -M viins '^P' atuin-up-search-viins
+fi
+
+# lootbox pentest environment integration
+if command -v lootbox >/dev/null 2>&1; then
+  _lootbox_env_file="${LOOTBOX_ENV_FILE:-}"
+  if [ -z "$_lootbox_env_file" ]; then
+    if [ -n "${LOOTBOX_STATE:-}" ]; then
+      _lootbox_env_file="${LOOTBOX_STATE:A:h}/env.sh"
+    else
+      _lootbox_env_file="${XDG_DATA_HOME:-$HOME/.local/share}/lootbox/env.sh"
+    fi
+  fi
+  if [ -r "$_lootbox_env_file" ]; then
+    source "$_lootbox_env_file"
+  fi
+  unset _lootbox_env_file
+  lootbox() {
+    command lootbox "$@"
+    local _lootbox_status=$?
+    eval "$(command lootbox env 2>/dev/null)"
+    return $_lootbox_status
+  }
+fi

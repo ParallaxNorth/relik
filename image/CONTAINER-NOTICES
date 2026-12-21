@@ -1,0 +1,109 @@
+Third-Party Software Notices for the relik Container Image
+==========================================================
+
+This container image is built from kalilinux/kali-rolling and includes
+third-party packages and Firefox add-ons. The relik project's own code and
+scripts are licensed under the Apache License, Version 2.0; see
+/usr/share/doc/relik/LICENSE, /usr/share/doc/relik/NOTICE, and
+/usr/share/doc/relik/THIRD_PARTY_NOTICES. Third-party components remain under
+their own licenses.
+
+Kali Linux Base Packages
+------------------------
+The image installs packages from the Kali Linux rolling repositories, which are
+based on Debian. The package names and exact installed versions are recorded in
+/usr/share/doc/relik/package-manifest.txt (binary package, version, source
+package, and source version). Each installed package's copyright and license
+information is preserved in /usr/share/doc/<package>/copyright.
+
+Corresponding source code for the installed package versions is available from
+the Kali Linux package repositories (https://www.kali.org/get-kali/#kali-source
+and https://http.kali.org/kali/) and Debian sources
+(https://www.debian.org/distrib/source). Where package licenses such as the GNU
+GPL or LGPL require source availability, use the source package names and
+versions in the package manifest to retrieve the corresponding source from
+those repositories.
+
+Kali Linux is a trademark of OffSec Services Limited. relik is an independent
+project and is not affiliated with or endorsed by OffSec or the Kali Linux
+project.
+
+Firefox ESR
+-----------
+Firefox ESR is installed from the Kali Linux repositories. Firefox is
+distributed under the Mozilla Public License 2.0. See
+/usr/share/doc/firefox-esr/copyright and
+/usr/share/doc/relik/licenses/MPL-2.0.txt. The packaged Firefox license and
+notice files are preserved in the image.
+
+Firefox Extensions
+------------------
+The following unmodified extensions are downloaded from addons.mozilla.org
+during the image build and installed in /opt/firefox/extensions. Each extension
+remains under its own license. Full license texts are in
+/usr/share/doc/relik/licenses/.
+
+- FoxyProxy Standard 9.10 (foxyproxy@eric.h.jung)
+  Author: Eric Jung
+  License: GPL-2.0-only (https://spdx.org/licenses/GPL-2.0-only.html)
+  Upstream: https://addons.mozilla.org/en-US/firefox/addon/foxyproxy-standard/
+  Archive: /opt/firefox/extensions/foxyproxy_standard-9.10.xpi
+
+- User-Agent Switcher 1.4.117 (user-agent-switcher@ninetailed.ninja)
+  Author: ntninja
+  License: GPL-3.0-only (https://spdx.org/licenses/GPL-3.0-only.html)
+  Upstream: https://gitlab.com/ntninja/user-agent-switcher
+  Archive: /opt/firefox/extensions/uaswitcher-1.4.117.xpi
+
+- Cookie-Editor 1.13.0 ({c3c10168-4186-445c-9c5b-63f12b8e2c87})
+  Authors: Moustachauve / cgagnier
+  License: GPL-3.0-only (https://spdx.org/licenses/GPL-3.0-only.html)
+  Upstream: https://addons.mozilla.org/en-US/firefox/addon/cookie-editor/
+  Archive: /opt/firefox/extensions/cookie_editor-1.13.0.xpi
+
+- Multi-Account Containers 8.4.1 (@testpilot-containers)
+  Author: Mozilla
+  License: Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/)
+  Upstream: https://github.com/mozilla/multi-account-containers
+  Archive: /opt/firefox/extensions/multi_account_containers-8.4.1.xpi
+
+- DotGit 6.0 ({84cbda23-345f-4e74-9695-9a52b9599dc0})
+  Author: davtur
+  License: GPL-3.0-only (https://spdx.org/licenses/GPL-3.0-only.html)
+  Upstream: https://github.com/davtur19/DotGit
+  Archive: /opt/firefox/extensions/dotgit-6.0.xpi
+
+- JSONView 3.2.0 (jsonview@brh.numbera.com)
+  Author: Benjamin Hollis
+  License: MIT (see licenses/MIT-JSONView.txt)
+  Upstream: https://jsonview.com/
+  Archive: /opt/firefox/extensions/jsonview-3.2.0.xpi
+
+- Retire.js 3.1.1 (@retire.js)
+  Author: Francesco De Stefano
+  License: custom Apache-2.0-based license with additional notices; see
+  licenses/Retire.js-NOTICE.txt and licenses/Apache-2.0.txt.
+  Upstream: https://retirejs.sourceforge.io/
+  Archive: /opt/firefox/extensions/retire_js-3.1.1.xpi
+
+- HackBar 1.0.1 (hackbar@siralidadi)
+  Author: Mohammad Hossein Alidadi
+  License: MIT (see licenses/MIT-HackBar.txt)
+  Upstream: https://github.com/SirAlidadi/HackBar
+  Archive: /opt/firefox/extensions/hackbar-1.0.1.xpi
+
+For GPL-licensed extensions, the distributed XPI archives contain the add-on
+source files and are available in /opt/firefox/extensions; upstream project and
+add-on pages are listed above. License files bundled inside each XPI are
+preserved in the image.
+
+tldr Pages
+----------
+The tealdeer (tldr) page cache in the image is populated with `tldr --update`
+from https://github.com/tldr-pages/tldr. tldr-pages content is Copyright (c)
+2014-present the tldr-pages team and contributors and is licensed under the
+Creative Commons Attribution 4.0 International License (CC-BY-4.0):
+https://creativecommons.org/licenses/by/4.0/. A copy is at
+/usr/share/doc/relik/licenses/CC-BY-4.0.txt. The pages are downloaded unmodified
+and cached by tealdeer. tealdeer itself is dual-licensed MIT/Apache-2.0; see
+/usr/share/doc/tealdeer/copyright.
