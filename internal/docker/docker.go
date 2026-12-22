@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"runtime"
 	"sort"
@@ -396,9 +397,21 @@ func (c *Client) runInteractive(args []string, stdin io.Reader, stdout, stderr i
 	return nil
 }
 
+const defaultDockerDetachKeys = "ctrl-^"
+
+// detachKeys returns the Docker detach-key sequence used for interactive
+// exec sessions. Docker's default (ctrl-p,ctrl-q) intercepts Ctrl-P, so use a
+// less common sequence by default and allow an environment override.
+func detachKeys() string {
+	if keys := strings.TrimSpace(os.Getenv("RELIK_DOCKER_DETACH_KEYS")); keys != "" {
+		return keys
+	}
+	return defaultDockerDetachKeys
+}
+
 // ExecInteractive runs an interactive shell inside a container.
 func (c *Client) ExecInteractive(container, shell string, stdin io.Reader, stdout, stderr io.Writer) error {
-	args := []string{"exec", "-it", container}
+	args := []string{"exec", "-it", "--detach-keys", detachKeys(), container}
 	if shell == "" || shell == "auto" {
 		args = append(args, "sh", "-c", autoShellCommand)
 	} else {
@@ -410,7 +423,7 @@ func (c *Client) ExecInteractive(container, shell string, stdin io.Reader, stdou
 // ExecInteractiveWithLog runs an interactive shell wrapped in script(1) so
 // the full terminal session is written to logPath inside the container.
 func (c *Client) ExecInteractiveWithLog(container, shell, logPath string, stdin io.Reader, stdout, stderr io.Writer) error {
-	args := []string{"exec", "-it", container, "script", "-qefac", shellCommand(shell), logPath}
+	args := []string{"exec", "-it", "--detach-keys", detachKeys(), container, "script", "-qefac", shellCommand(shell), logPath}
 	return c.runInteractive(args, stdin, stdout, stderr)
 }
 

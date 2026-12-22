@@ -55,10 +55,12 @@ RPROMPT=''
 # Atuin shell history integration
 if command -v atuin >/dev/null 2>&1; then
   eval "$(atuin init zsh)"
-  # Make Ctrl-P recall history the same way the up arrow does.
-  bindkey -M emacs '^P' atuin-up-search
-  bindkey -M viins '^P' atuin-up-search-viins
 fi
+
+# Bind Ctrl-P after Atuin initialization so it always recalls the previous
+# command with zsh's own history widget at the standard prompt.
+bindkey -M emacs '^P' up-line-or-history
+bindkey -M viins '^P' up-line-or-history
 
 # lootbox pentest environment integration
 if command -v lootbox >/dev/null 2>&1; then

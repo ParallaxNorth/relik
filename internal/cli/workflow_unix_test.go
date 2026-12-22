@@ -290,14 +290,15 @@ func TestEnterWithLoggingUsesScriptAndUniqueLogPath(t *testing.T) {
 		t.Fatalf("enter --logging error: %v", err)
 	}
 	args := readArgFile(t, paths.execArgs)
-	if len(args) != 7 {
-		t.Fatalf("exec args = %q, want 7 args", args)
+	if len(args) != 9 {
+		t.Fatalf("exec args = %q, want 9 args", args)
 	}
-	if args[0] != "exec" || args[1] != "-it" || args[2] != "relik-work" ||
-		args[3] != "script" || args[4] != "-qefac" || args[5] != "zsh" {
+	if args[0] != "exec" || args[1] != "-it" || args[2] != "--detach-keys" ||
+		args[3] != "ctrl-^" || args[4] != "relik-work" ||
+		args[5] != "script" || args[6] != "-qefac" || args[7] != "zsh" {
 		t.Errorf("exec args = %q", args)
 	}
-	remoteLog := args[6]
+	remoteLog := args[8]
 	if !strings.HasPrefix(remoteLog, "/var/log/relik/session-") || !strings.HasSuffix(remoteLog, ".log") {
 		t.Errorf("remote log path = %q", remoteLog)
 	}
@@ -339,7 +340,8 @@ func TestEnterLoggingFallsBackWhenMountMissing(t *testing.T) {
 		t.Errorf("missing fallback warning: %q", errOut.String())
 	}
 	args := readArgFile(t, paths.execArgs)
-	if len(args) < 3 || args[0] != "exec" || args[3] == "script" {
+	if len(args) < 6 || args[0] != "exec" || args[1] != "-it" ||
+		args[2] != "--detach-keys" || args[5] == "script" {
 		t.Errorf("fallback exec args = %q, want plain shell exec", args)
 	}
 }
@@ -416,7 +418,8 @@ func TestEnterCreatesContainerAndDisplaysNoVNCInfo(t *testing.T) {
 	}
 	// The default enter without --logging runs a plain interactive shell.
 	execArgs := readArgFile(t, paths.execArgs)
-	if len(execArgs) < 4 || execArgs[0] != "exec" || execArgs[1] != "-it" || execArgs[2] != "relik-work" || execArgs[3] == "script" {
+	if len(execArgs) < 6 || execArgs[0] != "exec" || execArgs[1] != "-it" ||
+		execArgs[2] != "--detach-keys" || execArgs[4] != "relik-work" || execArgs[5] == "script" {
 		t.Errorf("exec args = %q, want plain shell", execArgs)
 	}
 }

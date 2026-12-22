@@ -149,6 +149,10 @@ then saved configuration, then built-in defaults. The logging setting stored in
 a container's info file is used when neither `-l` nor `--logging=false` is
 passed on `enter` or `start`.
 
+Interactive shells pass `--detach-keys ctrl-^` to Docker so Docker's default
+`Ctrl-P` detach prefix does not swallow Ctrl-P before it reaches the container
+shell. Set `RELIK_DOCKER_DETACH_KEYS` to override the detach sequence.
+
 Mounts are applied when a container is created. Default mounts from the config
 and `--mount` flags are merged (a later mount with the same container target
 overrides an earlier one). If the container already exists, CLI mount flags are
@@ -381,8 +385,9 @@ The default zsh configuration (`image/zshrc`) is installed for `root` and in
   prompt character only.
 - `/opt/relik/resources` prepended to `PATH`.
 - Atuin shell integration, configured with `auto_sync = false` and
-  `update_check = false` for offline/CTF use. Up arrow and Ctrl-P open the
-  Atuin history search in the default emacs keymap.
+  `update_check = false` for offline/CTF use. Up arrow opens the Atuin history
+  search; Ctrl-P recalls the previous command directly with zsh's own history
+  widget at the standard prompt.
 - Ctrl-[ acts as Escape on the command line, cancelling the current input
   while preserving Meta/Alt key sequences.
 
