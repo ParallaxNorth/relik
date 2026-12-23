@@ -14,6 +14,16 @@ export HOME="${HOME:-/root}"
 export DISPLAY=:1
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/runtime-root}"
 
+geometry="${RELIK_VNC_GEOMETRY:-1920x1080}"
+scale="${RELIK_VNC_SCALE:-1}"
+case "$scale" in
+  1|2|3|4) ;;
+  *)
+    echo "relik-start: RELIK_VNC_SCALE must be between 1 and 4" >&2
+    exit 1
+    ;;
+esac
+
 log_dir=/tmp/relik
 mkdir -p "$log_dir" "$HOME/.vnc" "$XDG_RUNTIME_DIR" /tmp/.X11-unix
 chmod 700 "$HOME/.vnc" "$XDG_RUNTIME_DIR"
@@ -27,7 +37,7 @@ chmod 600 "$HOME/.vnc/passwd"
 
 Xtigervnc :1 \
   -localhost \
-  -geometry 1920x1080 \
+  -geometry "$geometry" \
   -depth 24 \
   -PasswordFile "$HOME/.vnc/passwd" \
   -SecurityTypes VncAuth \
@@ -49,6 +59,20 @@ if [ "$ready" -ne 1 ]; then
   echo "relik-start: Xtigervnc failed to start" >&2
   cat "$log_dir/vnc.log" >&2 || true
   exit 1
+fi
+
+if [ "$scale" -gt 1 ]; then
+  case "$scale" in
+    2) dpi_scale=0.5 ;;
+    3) dpi_scale=0.3333 ;;
+    4) dpi_scale=0.25 ;;
+  esac
+  export GDK_SCALE="${GDK_SCALE:-$scale}"
+  export GDK_DPI_SCALE="${GDK_DPI_SCALE:-$dpi_scale}"
+  export QT_SCALE_FACTOR="${QT_SCALE_FACTOR:-$scale}"
+  export XCURSOR_SIZE="${XCURSOR_SIZE:-$((24 * scale))}"
+  printf 'Xft.dpi: %d\nXcursor.size: %d\n' "$((96 * scale))" "$XCURSOR_SIZE" \
+    | xrdb -merge >"$log_dir/xrdb.log" 2>&1 || true
 fi
 
 openbox >"$log_dir/openbox.log" 2>&1 &

@@ -14,6 +14,7 @@ import (
 
 	"github.com/ParallaxNorth/relik/internal/buildinfo"
 	"github.com/ParallaxNorth/relik/internal/config"
+	"github.com/ParallaxNorth/relik/internal/display"
 	"github.com/ParallaxNorth/relik/internal/docker"
 	"github.com/ParallaxNorth/relik/internal/relik"
 	"github.com/ParallaxNorth/relik/internal/ui"
@@ -46,6 +47,8 @@ type App struct {
 
 	stdin       io.Reader
 	interactive *bool
+
+	detectDisplay func() (display.Info, error)
 
 	dockerClient *docker.Client
 }
@@ -360,10 +363,14 @@ func (a *App) createContainer(client *docker.Client, name, image string, start b
 			if err != nil {
 				return err
 			}
+			geometry, scale := a.resolveVNCSettings(a.cfg.VNCGeometry, a.cfg.VNCScale)
 			env = append(env,
 				"RELIK_VNC_PASSWORD="+vncPassword,
+				"RELIK_VNC_GEOMETRY="+geometry,
+				"RELIK_VNC_SCALE="+strconv.Itoa(scale),
 				"DISPLAY=:1",
 			)
+			env = append(env, vncDesktopEnv(scale)...)
 			ports = append(ports, "127.0.0.1::6080")
 		}
 	}
@@ -451,6 +458,63 @@ func (a *App) createContainer(client *docker.Client, name, image string, start b
 		}
 	}
 	return nil
+}
+
+// resolveVNCSettings resolves explicit or "auto" VNC geometry and scale
+// settings from the host display. Auto geometry uses the host's pixel
+// resolution; auto scale picks 2x on 4K/HiDPI displays and 1x otherwise.
+func (a *App) resolveVNCSettings(configuredGeometry string, configuredScale int) (string, int) {
+	geometry := strings.TrimSpace(configuredGeometry)
+	autoGeometry := geometry == "" || strings.EqualFold(geometry, config.AutoVNCGeometry)
+	autoScale := configuredScale == config.AutoVNCScale
+	if !autoGeometry && !autoScale {
+		return geometry, configuredScale
+	}
+	detect := a.detectDisplay
+	if detect == nil {
+		detect = display.Detect
+	}
+	info, err := detect()
+	if err != nil {
+		if autoGeometry {
+			geometry = config.FallbackVNCGeometry
+		}
+		if autoScale {
+			configuredScale = config.FallbackVNCScale
+		}
+		a.UI.Warnf("Could not detect host display resolution for VNC auto settings: %v; using %s and %dx scale.", err, geometry, configuredScale)
+		return geometry, configuredScale
+	}
+	if autoGeometry {
+		detected := fmt.Sprintf("%dx%d", info.Width, info.Height)
+		if _, _, err := config.ParseVNCGeometry(detected); err != nil {
+			a.UI.Warnf("Detected host display resolution %s is not usable for vnc_geometry (%v); using %s.", detected, err, config.FallbackVNCGeometry)
+			geometry = config.FallbackVNCGeometry
+		} else {
+			geometry = detected
+		}
+	}
+	if autoScale {
+		configuredScale = info.DefaultScale()
+	}
+	return geometry, configuredScale
+}
+
+// vncDesktopEnv returns the application scaling variables for a HiDPI NoVNC
+// desktop. They are set on the container so shells opened by docker exec see
+// the same scaling as applications started from the desktop menu.
+func vncDesktopEnv(scale int) []string {
+	if scale <= 1 {
+		return nil
+	}
+	dpiScale := strconv.FormatFloat(1/float64(scale), 'f', 4, 64)
+	dpiScale = strings.TrimRight(strings.TrimRight(dpiScale, "0"), ".")
+	return []string{
+		"GDK_SCALE=" + strconv.Itoa(scale),
+		"GDK_DPI_SCALE=" + dpiScale,
+		"QT_SCALE_FACTOR=" + strconv.Itoa(scale),
+		"XCURSOR_SIZE=" + strconv.Itoa(24*scale),
+	}
 }
 
 func isTunUnavailable(err error) bool {

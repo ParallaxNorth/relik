@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -27,15 +28,37 @@ type Config struct {
 	DefaultMounts []string  `toml:"default_mounts"`
 	Logging       bool      `toml:"logging"`
 	VNC           bool      `toml:"vnc"`
+	VNCGeometry   string    `toml:"vnc_geometry"`
+	VNCScale      int       `toml:"vnc_scale"`
 	Timezone      string    `toml:"timezone"`
 	Resources     Resources `toml:"resources"`
 }
 
+const (
+	// AutoVNCGeometry detects the host monitor resolution when a container is
+	// created.
+	AutoVNCGeometry = "auto"
+	// DefaultVNCGeometry is the default size of the NoVNC desktop framebuffer.
+	DefaultVNCGeometry = AutoVNCGeometry
+	// FallbackVNCGeometry is used when auto detection is unavailable.
+	FallbackVNCGeometry = "1920x1080"
+	// AutoVNCScale chooses 2x on HiDPI displays and 1x otherwise.
+	AutoVNCScale = 0
+	// DefaultVNCScale is the default desktop scaling factor inside NoVNC.
+	DefaultVNCScale = AutoVNCScale
+	// FallbackVNCScale is used when display detection is unavailable.
+	FallbackVNCScale = 1
+	// MaxVNCScale is the largest supported NoVNC desktop scaling factor.
+	MaxVNCScale = 4
+)
+
 // Default returns the default configuration.
 func Default() Config {
 	return Config{
-		Image: buildinfo.DefaultImage,
-		VNC:   false,
+		Image:       buildinfo.DefaultImage,
+		VNC:         false,
+		VNCGeometry: DefaultVNCGeometry,
+		VNCScale:    DefaultVNCScale,
 		Resources: Resources{
 			Enabled: true,
 			Dir:     relik.DefaultResourcesDir(),
@@ -92,9 +115,16 @@ func LoadFile(path string) (Config, error) {
 	return cfg, nil
 }
 
-// Normalize trims user input and fills in the default resources directory.
+// Normalize trims user input and fills in defaults.
 func Normalize(cfg Config) Config {
 	cfg.Image = strings.TrimSpace(cfg.Image)
+	cfg.VNCGeometry = strings.TrimSpace(cfg.VNCGeometry)
+	if cfg.VNCGeometry == "" {
+		cfg.VNCGeometry = DefaultVNCGeometry
+	}
+	if strings.EqualFold(cfg.VNCGeometry, AutoVNCGeometry) {
+		cfg.VNCGeometry = AutoVNCGeometry
+	}
 	cfg.Timezone = strings.TrimSpace(cfg.Timezone)
 	for i, spec := range cfg.DefaultMounts {
 		cfg.DefaultMounts[i] = strings.TrimSpace(spec)
@@ -114,6 +144,14 @@ func Validate(cfg Config) error {
 	if cfg.Resources.Enabled && cfg.ResourcesDir() == "" {
 		return fmt.Errorf("resources.dir cannot be empty when resources are enabled")
 	}
+	if cfg.VNCScale < AutoVNCScale || cfg.VNCScale > MaxVNCScale {
+		return fmt.Errorf("vnc_scale must be 0 (auto) or between 1 and %d", MaxVNCScale)
+	}
+	if !strings.EqualFold(cfg.VNCGeometry, AutoVNCGeometry) {
+		if _, _, err := ParseVNCGeometry(cfg.VNCGeometry); err != nil {
+			return fmt.Errorf("vnc_geometry: %w", err)
+		}
+	}
 	if cfg.Timezone != "" {
 		if err := relik.ValidateTimezone(cfg.Timezone); err != nil {
 			return fmt.Errorf("timezone: %w", err)
@@ -129,6 +167,28 @@ func Validate(cfg Config) error {
 		}
 	}
 	return nil
+}
+
+// ParseVNCGeometry parses a WIDTHxHEIGHT NoVNC desktop geometry within the
+// supported range.
+func ParseVNCGeometry(s string) (width, height int, err error) {
+	ws, hs, ok := strings.Cut(strings.TrimSpace(s), "x")
+	if !ok {
+		return 0, 0, fmt.Errorf("expected WIDTHxHEIGHT, got '%s'", s)
+	}
+	w, err := strconv.Atoi(ws)
+	if err != nil {
+		return 0, 0, fmt.Errorf("invalid width in '%s'", s)
+	}
+	h, err := strconv.Atoi(hs)
+	if err != nil {
+		return 0, 0, fmt.Errorf("invalid height in '%s'", s)
+	}
+	const minDim, maxDim = 320, 16384
+	if w < minDim || w > maxDim || h < minDim || h > maxDim {
+		return 0, 0, fmt.Errorf("dimensions must be between %d and %d, got '%s'", minDim, maxDim, s)
+	}
+	return w, h, nil
 }
 
 // ResourcesDir returns the expanded absolute resources directory path.

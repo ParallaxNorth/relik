@@ -5,12 +5,14 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/ParallaxNorth/relik/internal/config"
+	"github.com/ParallaxNorth/relik/internal/display"
 	"github.com/ParallaxNorth/relik/internal/docker"
 	"github.com/ParallaxNorth/relik/internal/relik"
 	"github.com/ParallaxNorth/relik/internal/ui"
@@ -354,6 +356,8 @@ func TestEnterCreatesContainerAndDisplaysNoVNCInfo(t *testing.T) {
 	cfg := config.Default()
 	cfg.Logging = false
 	cfg.VNC = true
+	cfg.VNCGeometry = "1920x1080"
+	cfg.VNCScale = 1
 	cfg.Resources = config.Resources{Enabled: true, Dir: resourcesDir}
 	app, out, _ := newWorkflowApp(t, cfg, client)
 	wantLogsDir := filepath.Join(os.Getenv("RELIK_DATA_DIR"), "work", "logs")
@@ -469,12 +473,16 @@ func TestVNCIsDisabledByDefault(t *testing.T) {
 func TestVNCFlagEnablesContainer(t *testing.T) {
 	cfg := config.Default()
 	cfg.Resources.Enabled = false
+	cfg.VNCGeometry = "1920x1080"
+	cfg.VNCScale = 1
 	_, out, _, paths := createWithFakeDocker(t, cfg, "--vnc", "enter", "work")
 
 	runArgs := readArgFile(t, paths.runArgs)
 	joined := strings.Join(runArgs, "\n")
 	for _, want := range []string{
 		"RELIK_NOVNC=true",
+		"RELIK_VNC_GEOMETRY=1920x1080",
+		"RELIK_VNC_SCALE=1",
 		"--publish\n127.0.0.1::6080",
 		"DISPLAY=:1",
 	} {
@@ -503,6 +511,162 @@ func TestVNCFlagEnablesContainer(t *testing.T) {
 	}
 	if !info.NoVNC.Enabled || info.NoVNC.Password != password || info.NoVNC.Port != "49152" {
 		t.Errorf("info NoVNC = %+v, want enabled with password %q", info.NoVNC, password)
+	}
+}
+
+func TestVNCHiDPIConfigEnablesScaling(t *testing.T) {
+	cfg := config.Default()
+	cfg.Resources.Enabled = false
+	cfg.VNCGeometry = "3840x2160"
+	cfg.VNCScale = 2
+	_, _, _, paths := createWithFakeDocker(t, cfg, "--vnc", "enter", "work")
+
+	runArgs := readArgFile(t, paths.runArgs)
+	joined := strings.Join(runArgs, "\n")
+	for _, want := range []string{
+		"RELIK_VNC_GEOMETRY=3840x2160",
+		"RELIK_VNC_SCALE=2",
+		"GDK_SCALE=2",
+		"GDK_DPI_SCALE=0.5",
+		"QT_SCALE_FACTOR=2",
+		"XCURSOR_SIZE=48",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("run args missing %q:\n%s", want, joined)
+		}
+	}
+}
+
+func TestVNCAutoSettingsUseDetectedHiDPIDisplay(t *testing.T) {
+	cfg := config.Default()
+	cfg.Resources.Enabled = false
+	cfg.VNCGeometry = config.AutoVNCGeometry
+	cfg.VNCScale = config.AutoVNCScale
+
+	logsDir := filepath.Join(t.TempDir(), "logs")
+	resourcesDir := filepath.Join(t.TempDir(), "resources")
+	client, paths := newFakeDocker(t, sampleInspect(logsDir, resourcesDir))
+	t.Setenv("FAKE_DOCKER_MISSING", "1")
+	app, _, _ := newWorkflowApp(t, cfg, client)
+	app.detectDisplay = func() (display.Info, error) {
+		return display.Info{Width: 3840, Height: 2160, Scale: 2}, nil
+	}
+	root := NewRootCmd(app)
+	root.SetArgs([]string{"--color", "never", "--vnc", "enter", "work"})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("relik --vnc enter work error: %v", err)
+	}
+
+	joined := strings.Join(readArgFile(t, paths.runArgs), "\n")
+	for _, want := range []string{
+		"RELIK_VNC_GEOMETRY=3840x2160",
+		"RELIK_VNC_SCALE=2",
+		"GDK_SCALE=2",
+		"GDK_DPI_SCALE=0.5",
+		"QT_SCALE_FACTOR=2",
+		"XCURSOR_SIZE=48",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("run args missing %q:\n%s", want, joined)
+		}
+	}
+}
+
+func TestVNCAutoSettingsUse1080pWithoutScaling(t *testing.T) {
+	cfg := config.Default()
+	cfg.Resources.Enabled = false
+	cfg.VNCGeometry = config.AutoVNCGeometry
+	cfg.VNCScale = config.AutoVNCScale
+
+	logsDir := filepath.Join(t.TempDir(), "logs")
+	resourcesDir := filepath.Join(t.TempDir(), "resources")
+	client, paths := newFakeDocker(t, sampleInspect(logsDir, resourcesDir))
+	t.Setenv("FAKE_DOCKER_MISSING", "1")
+	app, _, _ := newWorkflowApp(t, cfg, client)
+	app.detectDisplay = func() (display.Info, error) {
+		return display.Info{Width: 1920, Height: 1080}, nil
+	}
+	root := NewRootCmd(app)
+	root.SetArgs([]string{"--color", "never", "--vnc", "enter", "work"})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("relik --vnc enter work error: %v", err)
+	}
+
+	joined := strings.Join(readArgFile(t, paths.runArgs), "\n")
+	for _, want := range []string{
+		"RELIK_VNC_GEOMETRY=1920x1080",
+		"RELIK_VNC_SCALE=1",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("run args missing %q:\n%s", want, joined)
+		}
+	}
+	if strings.Contains(joined, "GDK_SCALE=") {
+		t.Errorf("run args unexpectedly enable HiDPI scaling:\n%s", joined)
+	}
+}
+
+func TestVNCExplicitScaleOverridesAuto(t *testing.T) {
+	cfg := config.Default()
+	cfg.Resources.Enabled = false
+	cfg.VNCGeometry = config.AutoVNCGeometry
+	cfg.VNCScale = 1
+
+	logsDir := filepath.Join(t.TempDir(), "logs")
+	resourcesDir := filepath.Join(t.TempDir(), "resources")
+	client, paths := newFakeDocker(t, sampleInspect(logsDir, resourcesDir))
+	t.Setenv("FAKE_DOCKER_MISSING", "1")
+	app, _, _ := newWorkflowApp(t, cfg, client)
+	app.detectDisplay = func() (display.Info, error) {
+		return display.Info{Width: 3840, Height: 2160, Scale: 2}, nil
+	}
+	root := NewRootCmd(app)
+	root.SetArgs([]string{"--color", "never", "--vnc", "enter", "work"})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("relik --vnc enter work error: %v", err)
+	}
+
+	joined := strings.Join(readArgFile(t, paths.runArgs), "\n")
+	if !strings.Contains(joined, "RELIK_VNC_GEOMETRY=3840x2160") {
+		t.Errorf("run args missing detected geometry:\n%s", joined)
+	}
+	if !strings.Contains(joined, "RELIK_VNC_SCALE=1") {
+		t.Errorf("run args missing explicit scale override:\n%s", joined)
+	}
+	if strings.Contains(joined, "GDK_SCALE=") {
+		t.Errorf("run args unexpectedly enable HiDPI scaling with explicit 1x scale:\n%s", joined)
+	}
+}
+
+func TestVNCAutoSettingsFallBackWhenDetectionFails(t *testing.T) {
+	cfg := config.Default()
+	cfg.Resources.Enabled = false
+	cfg.VNCGeometry = config.AutoVNCGeometry
+	cfg.VNCScale = config.AutoVNCScale
+
+	logsDir := filepath.Join(t.TempDir(), "logs")
+	resourcesDir := filepath.Join(t.TempDir(), "resources")
+	client, paths := newFakeDocker(t, sampleInspect(logsDir, resourcesDir))
+	t.Setenv("FAKE_DOCKER_MISSING", "1")
+	app, out, errOut := newWorkflowApp(t, cfg, client)
+	app.detectDisplay = func() (display.Info, error) {
+		return display.Info{}, errors.New("no display server")
+	}
+	root := NewRootCmd(app)
+	root.SetArgs([]string{"--color", "never", "--vnc", "enter", "work"})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("relik --vnc enter work error: %v", err)
+	}
+
+	joined := strings.Join(readArgFile(t, paths.runArgs), "\n")
+	if !strings.Contains(joined, "RELIK_VNC_GEOMETRY="+config.FallbackVNCGeometry) {
+		t.Errorf("run args missing fallback geometry:\n%s", joined)
+	}
+	if !strings.Contains(joined, "RELIK_VNC_SCALE=1") {
+		t.Errorf("run args missing fallback scale:\n%s", joined)
+	}
+	if !strings.Contains(out.String()+errOut.String(), "Could not detect host display resolution") {
+		t.Errorf("output missing detection warning:\n%s%s", out.String(), errOut.String())
 	}
 }
 

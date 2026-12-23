@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 
 	"github.com/ParallaxNorth/relik/internal/config"
 	"github.com/ParallaxNorth/relik/internal/relik"
@@ -121,6 +122,12 @@ func (a *App) printConfig() {
 	}
 	a.UI.Printf("%s%s", label("Timezone:"), tz)
 	a.UI.Printf("%s%t", label("VNC:"), cfg.VNC)
+	a.UI.Printf("%s%s", label("VNC geometry:"), cfg.VNCGeometry)
+	scale := "auto"
+	if cfg.VNCScale > 0 {
+		scale = strconv.Itoa(cfg.VNCScale)
+	}
+	a.UI.Printf("%s%s", label("VNC scale:"), scale)
 	a.UI.Printf("%s%t", label("Logging:"), cfg.Logging)
 	a.UI.Printf("%s%t", label("Resources:"), cfg.Resources.Enabled)
 	if cfg.Resources.Enabled {

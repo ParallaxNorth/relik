@@ -22,6 +22,12 @@ func TestDefaultConfig(t *testing.T) {
 	if cfg.VNC {
 		t.Error("VNC should default to false")
 	}
+	if cfg.VNCGeometry != DefaultVNCGeometry {
+		t.Errorf("VNCGeometry = %q, want %q", cfg.VNCGeometry, DefaultVNCGeometry)
+	}
+	if cfg.VNCScale != DefaultVNCScale {
+		t.Errorf("VNCScale = %d, want %d", cfg.VNCScale, DefaultVNCScale)
+	}
 	if cfg.Timezone != "" {
 		t.Errorf("Timezone = %q, want empty host default", cfg.Timezone)
 	}
@@ -86,6 +92,8 @@ func TestSaveFileRoundTrip(t *testing.T) {
 		DefaultMounts: []string{"/tmp/ctf:/CTF:ro"},
 		Logging:       true,
 		VNC:           true,
+		VNCGeometry:   "3840x2160",
+		VNCScale:      2,
 		Timezone:      "America/New_York",
 		Resources: Resources{
 			Enabled: true,
@@ -107,6 +115,9 @@ func TestSaveFileRoundTrip(t *testing.T) {
 	}
 	if loaded.Logging != cfg.Logging || loaded.VNC != cfg.VNC {
 		t.Errorf("Logging/VNC = %t/%t, want %t/%t", loaded.Logging, loaded.VNC, cfg.Logging, cfg.VNC)
+	}
+	if loaded.VNCGeometry != cfg.VNCGeometry || loaded.VNCScale != cfg.VNCScale {
+		t.Errorf("VNCGeometry/VNCScale = %q/%d, want %q/%d", loaded.VNCGeometry, loaded.VNCScale, cfg.VNCGeometry, cfg.VNCScale)
 	}
 	if loaded.Timezone != cfg.Timezone {
 		t.Errorf("Timezone = %q, want %q", loaded.Timezone, cfg.Timezone)
@@ -132,6 +143,13 @@ func TestSaveFileRejectsInvalidConfig(t *testing.T) {
 		{Image: "img", DefaultMounts: []string{"/tmp:relative"}},
 		{Image: "img", DefaultMounts: []string{"/tmp:/"}},
 		{Image: "img", Timezone: "Not/A_Real_Zone"},
+		{Image: "img", VNCScale: -1},
+		{Image: "img", VNCScale: MaxVNCScale + 1},
+		{Image: "img", VNCGeometry: "1920"},
+		{Image: "img", VNCGeometry: "1920x"},
+		{Image: "img", VNCGeometry: "0x1080"},
+		{Image: "img", VNCGeometry: "99999x1080"},
+		{Image: "img", VNCGeometry: "widexhigh"},
 	}
 	for _, cfg := range tests {
 		if err := SaveFile(path, cfg); err == nil {
@@ -167,6 +185,7 @@ func TestRunWizard(t *testing.T) {
 		DefaultMounts: []string{existingDir + ":/existing"},
 		Logging:       false,
 		VNC:           true,
+		VNCScale:      DefaultVNCScale,
 		Timezone:      "Europe/Paris",
 		Resources:     Resources{Enabled: true, Dir: resourceDir},
 	}
