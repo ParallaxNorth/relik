@@ -113,8 +113,8 @@ make image     # build the container image locally
 
 CI checks formatting, vet, tests, notices, builds, and cross-compilation.
 Pushing a `v*` tag runs GoReleaser. The image workflow publishes the
-multi-arch container image for image changes on `main`, version tags, manual
-runs, and a weekly rebuild. See the
+multi-arch container image for image changes on `master`, version tags,
+manual runs, and a weekly rebuild. See the
 [Development and Releases](https://github.com/ParallaxNorth/relik/wiki/Development-and-Releases)
 wiki page for details and the full project layout.
 

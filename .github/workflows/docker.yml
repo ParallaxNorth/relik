@@ -2,7 +2,7 @@ name: Container Image
 
 on:
   push:
-    branches: [main]
+    branches: [master]
     paths:
       - "image/**"
       - ".github/workflows/docker.yml"
