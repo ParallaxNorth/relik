@@ -12,7 +12,6 @@ RUN apt-get update \
       kali-linux-headless \
       tmux \
       neovim \
-      atuin \
       iputils-ping \
       arsenal-ng \
       tealdeer \
@@ -46,6 +45,35 @@ RUN apt-get update \
       /opt/relik/resources \
       /usr/share/doc/relik/licenses \
       /var/lib/openbox
+
+# Atuin is no longer available in Kali rolling's apt repositories. Install a
+# pinned static musl release binary and verify its SHA-256 checksum.
+ARG ATUIN_VERSION=18.29.0
+RUN set -eux; \
+    arch="$(dpkg --print-architecture)"; \
+    case "$arch" in \
+      amd64) \
+        asset="atuin-x86_64-unknown-linux-musl.tar.gz"; \
+        sha256="69b19c4b4eed11dcea413d1b43364cb0b31b649b9fc82ebd16d55b1f7e03eb74" \
+        ;; \
+      arm64) \
+        asset="atuin-aarch64-unknown-linux-musl.tar.gz"; \
+        sha256="1bd68ef35b39188d004664b5a66227f7fe2c73b599fdf5b4dfca0589fccd7b3c" \
+        ;; \
+      *) \
+        echo "unsupported architecture: $arch" >&2; \
+        exit 1 \
+        ;; \
+    esac; \
+    archive="/tmp/atuin.tar.gz"; \
+    curl -fsSL --retry 3 -o "$archive" \
+      "https://github.com/atuinsh/atuin/releases/download/v${ATUIN_VERSION}/${asset}"; \
+    echo "${sha256}  ${archive}" | sha256sum -c -; \
+    extract_dir="$(mktemp -d)"; \
+    tar -xzf "$archive" -C "$extract_dir"; \
+    install -m 0755 "$extract_dir"/*/atuin /usr/local/bin/atuin; \
+    /usr/local/bin/atuin --version; \
+    rm -rf "$archive" "$extract_dir"
 
 COPY image/zshrc /root/.zshrc
 COPY image/atuin-config.toml /root/.config/atuin/config.toml

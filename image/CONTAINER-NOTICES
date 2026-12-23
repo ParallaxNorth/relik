@@ -107,3 +107,12 @@ https://creativecommons.org/licenses/by/4.0/. A copy is at
 /usr/share/doc/relik/licenses/CC-BY-4.0.txt. The pages are downloaded unmodified
 and cached by tealdeer. tealdeer itself is dual-licensed MIT/Apache-2.0; see
 /usr/share/doc/tealdeer/copyright.
+
+Atuin
+-----
+Atuin 18.29.0 is installed from a pinned release archive on GitHub
+(https://github.com/atuinsh/atuin/releases/tag/v18.29.0) rather than from a
+Kali apt package. The static musl archive is downloaded during the image build
+and verified with a pinned SHA-256 checksum before installation at
+/usr/local/bin/atuin. Atuin is licensed under the MIT License; a copy is at
+/usr/share/doc/relik/licenses/Atuin-MIT.txt.
