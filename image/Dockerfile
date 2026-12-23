@@ -131,8 +131,7 @@ RUN set -eux; \
     chmod 755 /usr/share/doc/relik /usr/share/doc/relik/licenses; \
     chmod 600 /root/.zsh_history; \
     HOME=/root atuin import zsh; \
-    mkdir -p /etc/skel/.local/share; \
-    cp -a /root/.local/share/atuin /etc/skel/.local/share/atuin; \
+    cp -a /root/.atuin /etc/skel/.atuin; \
     cp /root/.zsh_history /etc/skel/.zsh_history; \
     cp /root/.zshrc /etc/skel/.zshrc; \
     cp /root/.config/atuin/config.toml /etc/skel/.config/atuin/config.toml; \
