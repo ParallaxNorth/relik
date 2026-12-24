@@ -62,24 +62,7 @@ fi
 bindkey -M emacs '^P' up-line-or-history
 bindkey -M viins '^P' up-line-or-history
 
-# lootbox pentest environment integration
+# lootbox shell integration
 if command -v lootbox >/dev/null 2>&1; then
-  _lootbox_env_file="${LOOTBOX_ENV_FILE:-}"
-  if [ -z "$_lootbox_env_file" ]; then
-    if [ -n "${LOOTBOX_STATE:-}" ]; then
-      _lootbox_env_file="${LOOTBOX_STATE:A:h}/env.sh"
-    else
-      _lootbox_env_file="${XDG_DATA_HOME:-$HOME/.local/share}/lootbox/env.sh"
-    fi
-  fi
-  if [ -r "$_lootbox_env_file" ]; then
-    source "$_lootbox_env_file"
-  fi
-  unset _lootbox_env_file
-  lootbox() {
-    command lootbox "$@"
-    local _lootbox_status=$?
-    eval "$(command lootbox env 2>/dev/null)"
-    return $_lootbox_status
-  }
+  eval "$(lootbox shell-init zsh)"
 fi

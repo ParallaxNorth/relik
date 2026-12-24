@@ -2,7 +2,7 @@ Third-Party Software Notices for the relik Container Image
 ==========================================================
 
 This container image is built from kalilinux/kali-rolling and includes
-third-party packages and Firefox add-ons. The relik project's own code and
+third-party packages, standalone release binaries, and Firefox add-ons. The relik project's own code and
 scripts are licensed under the Apache License, Version 2.0; see
 /usr/share/doc/relik/LICENSE, /usr/share/doc/relik/NOTICE, and
 /usr/share/doc/relik/THIRD_PARTY_NOTICES. Third-party components remain under
@@ -116,3 +116,11 @@ Kali apt package. The static musl archive is downloaded during the image build
 and verified with a pinned SHA-256 checksum before installation at
 /usr/local/bin/atuin. Atuin is licensed under the MIT License; a copy is at
 /usr/share/doc/relik/licenses/Atuin-MIT.txt.
+
+Lootbox
+-------
+Lootbox 0.1.0 is the standalone application from
+https://github.com/ParallaxNorth/lootbox. It is installed from a pinned
+release archive downloaded during the image build, verified with a pinned
+SHA-256 checksum, and placed at /usr/local/bin/lootbox. See the upstream
+repository for source code and license information.

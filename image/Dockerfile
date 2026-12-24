@@ -75,11 +75,39 @@ RUN set -eux; \
     /usr/local/bin/atuin --version; \
     rm -rf "$archive" "$extract_dir"
 
+# Install the standalone lootbox application from a pinned release archive
+# and verify its SHA-256 checksum.
+ARG LOOTBOX_VERSION=0.1.0
+RUN set -eux; \
+    arch="$(dpkg --print-architecture)"; \
+    case "$arch" in \
+      amd64) \
+        asset="lootbox_${LOOTBOX_VERSION}_linux_amd64.tar.gz"; \
+        sha256="bd0cdde8a1055e836203e0fbf4f7842ac396eb8615fe94367d84a17c1984bbdb" \
+        ;; \
+      arm64) \
+        asset="lootbox_${LOOTBOX_VERSION}_linux_arm64.tar.gz"; \
+        sha256="ad5f5dd3ffe5688b7aa1cd27a5f7f8f3f4f6b6f07475da8d6a579cd49b7500ff" \
+        ;; \
+      *) \
+        echo "unsupported architecture: $arch" >&2; \
+        exit 1 \
+        ;; \
+    esac; \
+    archive="/tmp/lootbox.tar.gz"; \
+    curl -fsSL --retry 3 -o "$archive" \
+      "https://github.com/ParallaxNorth/lootbox/releases/download/v${LOOTBOX_VERSION}/${asset}"; \
+    echo "${sha256}  ${archive}" | sha256sum -c -; \
+    extract_dir="$(mktemp -d)"; \
+    tar -xzf "$archive" -C "$extract_dir"; \
+    install -m 0755 "$extract_dir/lootbox" /usr/local/bin/lootbox; \
+    /usr/local/bin/lootbox --version; \
+    rm -rf "$archive" "$extract_dir"
+
 COPY image/zshrc /root/.zshrc
 COPY image/atuin-config.toml /root/.config/atuin/config.toml
 COPY image/pentest-history /root/.zsh_history
 COPY image/relik-start /usr/local/bin/relik-start
-COPY image/lootbox.py /usr/local/bin/lootbox
 COPY image/firefox-policies.json /usr/lib/firefox-esr/distribution/policies.json
 COPY image/openbox-menu.xml /etc/xdg/openbox/menu.xml
 COPY image/openbox-debian-menu.xml /var/lib/openbox/debian-menu.xml
@@ -122,7 +150,7 @@ RUN set -eux; \
     cp /usr/lib/firefox-esr/distribution/policies.json /etc/firefox-esr/policies/policies.json; \
     chmod 755 /usr/local/bin/relik-start /usr/local/bin/lootbox; \
     bash -n /usr/local/bin/relik-start; \
-    python3 /usr/local/bin/lootbox --version >/dev/null; \
+    /usr/local/bin/lootbox --version >/dev/null; \
     dpkg-query -W -f='${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\n' \
       > /usr/share/doc/relik/package-manifest.txt; \
     chmod 644 /usr/share/doc/relik/LICENSE /usr/share/doc/relik/NOTICE \

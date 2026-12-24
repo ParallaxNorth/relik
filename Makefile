@@ -16,7 +16,6 @@ build:
 
 test:
 	go test ./...
-	python3 image/lootbox_test.py
 
 vet:
 	go vet ./...

@@ -21,8 +21,9 @@ uses a preconfigured Kali image with common tools installed.
 - Repeatable host mounts and a read-only resources directory mounted into
   containers at `/opt/relik/resources`.
 - Optional full-session logging to timestamped host files.
-- `lootbox`, a local pentest environment and loot store for targets, domains,
-  credentials, and listener settings.
+- Standalone [`lootbox`](https://github.com/ParallaxNorth/lootbox): a pentest
+  environment and loot store with a modern TUI, workspaces, and optional
+  at-rest encryption.
 - First-run configuration wizard and TOML configuration with host timezone
   inheritance.
 - Works with Docker on Linux, macOS, and Windows. On Linux, if a `docker info`
@@ -86,7 +87,7 @@ The full user guide is on the
 - [NoVNC Desktop](https://github.com/ParallaxNorth/relik/wiki/NoVNC-Desktop): enabling the desktop, 4K/HiDPI auto-detection, scaling, security, and overrides
 - [Session Logging](https://github.com/ParallaxNorth/relik/wiki/Session-Logging): recording shells to host files
 - [Firefox and Included Tools](https://github.com/ParallaxNorth/relik/wiki/Firefox-and-Tools): image packages, Firefox policies/extensions, zsh, Atuin, and desktop menu
-- [Lootbox](https://github.com/ParallaxNorth/relik/wiki/Lootbox): pentest environment and loot store
+- [Lootbox](https://github.com/ParallaxNorth/relik/wiki/Lootbox): standalone pentest environment and loot store with workspaces, encryption, and a TUI
 - [Troubleshooting](https://github.com/ParallaxNorth/relik/wiki/Troubleshooting): Docker, mounts, NoVNC, logging, config, and clone issues
 - [Development and Releases](https://github.com/ParallaxNorth/relik/wiki/Development-and-Releases): build targets, project layout, CI, and release process
 
@@ -94,8 +95,8 @@ The full user guide is on the
 
 The Dockerfile lives in [`image/Dockerfile`](image/Dockerfile). The image is
 based on `kalilinux/kali-rolling` and includes Kali headless tooling, zsh,
-tmux, neovim, Atuin, Firefox ESR, the NoVNC desktop stack, `lootbox`, and
-preconfigured policies/bookmarks/extensions. See the
+tmux, neovim, Atuin, Firefox ESR, the NoVNC desktop stack, the standalone
+`lootbox` binary, and preconfigured policies/bookmarks/extensions. See the
 [Firefox and Included Tools](https://github.com/ParallaxNorth/relik/wiki/Firefox-and-Tools)
 wiki page and [`image/Dockerfile`](image/Dockerfile) for the full list and
 build-time steps.
@@ -104,7 +105,7 @@ build-time steps.
 
 ```sh
 make build     # build ./relik for the current platform
-make test      # Go tests and lootbox tests
+make test      # Go tests
 make vet       # go vet ./...
 make notices   # regenerate THIRD_PARTY_NOTICES
 make cross     # cross-compile release targets into dist/

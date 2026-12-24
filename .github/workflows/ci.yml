@@ -28,9 +28,6 @@ jobs:
       - name: Test
         run: go test ./...
 
-      - name: Test lootbox
-        run: python3 image/lootbox_test.py
-
       - name: Check third-party notices
         run: python3 scripts/update-third-party-notices.py --check
 
