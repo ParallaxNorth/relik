@@ -12,7 +12,7 @@ uses a preconfigured Kali image with common tools installed.
 - Persistent containers with `enter`, `start`, `stop`, `rm`, `list`, `info`,
   cloning, and clone-image pruning.
 - Preconfigured Kali image with `kali-linux-headless`, `tmux`, `neovim`,
-  `atuin`, `zsh`, Firefox ESR, and a NoVNC desktop stack (TigerVNC, openbox,
+  `atuin`, `zsh`, Firefox ESR, and a NoVNC desktop stack (TigerVNC, Xfce,
   noVNC, websockify).
 - Optional NoVNC web desktop with a generated password, published only on
   `127.0.0.1`, and automatic geometry/HiDPI scaling for 4K and similar screens.
@@ -22,13 +22,16 @@ uses a preconfigured Kali image with common tools installed.
   containers at `/opt/relik/resources`.
 - Optional full-session logging to timestamped host files.
 - Standalone [`lootbox`](https://github.com/ParallaxNorth/lootbox): a pentest
-  environment and loot store with a modern TUI, workspaces, and optional
-  at-rest encryption.
+  environment and loot store for hosts (IP/URL), credentials, and listener
+  settings, with a modern TUI, workspaces, and optional at-rest encryption.
 - First-run configuration wizard and TOML configuration with host timezone
   inheritance.
 - Works with Docker on Linux, macOS, and Windows. On Linux, if a `docker info`
   probe reports a permission error, relik runs its Docker commands through
   `sudo docker`.
+- New containers run as a passwordless non-root `relik` user with automatic
+  login and passwordless `sudo`, so tools such as Chromium keep their sandbox
+  enabled while privileged commands remain available via `sudo`.
 
 ## Install
 
@@ -51,8 +54,11 @@ image builds.
 ## Quick start
 
 ```sh
-# First run configures defaults and creates the resources directory by default
+# Show help (no arguments)
 relik
+
+# First run configures defaults and enters the default container
+relik shell
 
 # Create/start/enter a named container
 relik enter work

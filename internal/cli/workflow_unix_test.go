@@ -292,15 +292,16 @@ func TestEnterWithLoggingUsesScriptAndUniqueLogPath(t *testing.T) {
 		t.Fatalf("enter --logging error: %v", err)
 	}
 	args := readArgFile(t, paths.execArgs)
-	if len(args) != 9 {
-		t.Fatalf("exec args = %q, want 9 args", args)
+	if len(args) != 11 {
+		t.Fatalf("exec args = %q, want 11 args", args)
 	}
-	if args[0] != "exec" || args[1] != "-it" || args[2] != "--detach-keys" ||
-		args[3] != "ctrl-^" || args[4] != "relik-work" ||
-		args[5] != "script" || args[6] != "-qefac" || args[7] != "zsh" {
+	if args[0] != "exec" || args[1] != "-it" || args[2] != "--env" ||
+		args[3] != "RELIK_HOST_TERMINAL=1" || args[4] != "--detach-keys" ||
+		args[5] != "ctrl-^" || args[6] != "relik-work" ||
+		args[7] != "script" || args[8] != "-qefac" || args[9] != "zsh" {
 		t.Errorf("exec args = %q", args)
 	}
-	remoteLog := args[8]
+	remoteLog := args[10]
 	if !strings.HasPrefix(remoteLog, "/var/log/relik/session-") || !strings.HasSuffix(remoteLog, ".log") {
 		t.Errorf("remote log path = %q", remoteLog)
 	}
@@ -342,8 +343,9 @@ func TestEnterLoggingFallsBackWhenMountMissing(t *testing.T) {
 		t.Errorf("missing fallback warning: %q", errOut.String())
 	}
 	args := readArgFile(t, paths.execArgs)
-	if len(args) < 6 || args[0] != "exec" || args[1] != "-it" ||
-		args[2] != "--detach-keys" || args[5] == "script" {
+	if len(args) < 8 || args[0] != "exec" || args[1] != "-it" ||
+		args[2] != "--env" || args[3] != "RELIK_HOST_TERMINAL=1" ||
+		args[4] != "--detach-keys" || args[7] == "script" {
 		t.Errorf("fallback exec args = %q, want plain shell exec", args)
 	}
 }
@@ -422,8 +424,9 @@ func TestEnterCreatesContainerAndDisplaysNoVNCInfo(t *testing.T) {
 	}
 	// The default enter without --logging runs a plain interactive shell.
 	execArgs := readArgFile(t, paths.execArgs)
-	if len(execArgs) < 6 || execArgs[0] != "exec" || execArgs[1] != "-it" ||
-		execArgs[2] != "--detach-keys" || execArgs[4] != "relik-work" || execArgs[5] == "script" {
+	if len(execArgs) < 8 || execArgs[0] != "exec" || execArgs[1] != "-it" ||
+		execArgs[2] != "--env" || execArgs[3] != "RELIK_HOST_TERMINAL=1" ||
+		execArgs[4] != "--detach-keys" || execArgs[6] != "relik-work" || execArgs[7] == "script" {
 		t.Errorf("exec args = %q, want plain shell", execArgs)
 	}
 }
@@ -441,6 +444,34 @@ func createWithFakeDocker(t *testing.T, cfg config.Config, args ...string) (*App
 		t.Fatalf("relik %v error: %v", args, err)
 	}
 	return app, out, errOut, paths
+}
+
+func TestShellAliasEntersDefaultContainer(t *testing.T) {
+	cfg := config.Default()
+	cfg.Resources.Enabled = false
+	_, _, _, paths := createWithFakeDocker(t, cfg, "shell")
+
+	runArgs := readArgFile(t, paths.runArgs)
+	joined := strings.Join(runArgs, "\n")
+	if !strings.Contains(joined, "--name\nrelik-default") {
+		t.Errorf("run args missing default container name:\n%s", joined)
+	}
+	execArgs := readArgFile(t, paths.execArgs)
+	if len(execArgs) == 0 || !strings.Contains(strings.Join(execArgs, "\n"), "relik-default") {
+		t.Errorf("exec args missing default container:\n%s", strings.Join(execArgs, "\n"))
+	}
+}
+
+func TestStartWithoutNameStartsDefaultContainer(t *testing.T) {
+	cfg := config.Default()
+	cfg.Resources.Enabled = false
+	_, _, _, paths := createWithFakeDocker(t, cfg, "start")
+
+	runArgs := readArgFile(t, paths.runArgs)
+	joined := strings.Join(runArgs, "\n")
+	if !strings.Contains(joined, "--name\nrelik-default") {
+		t.Errorf("run args missing default container name:\n%s", joined)
+	}
 }
 
 func TestVNCIsDisabledByDefault(t *testing.T) {
@@ -529,7 +560,7 @@ func TestVNCHiDPIConfigEnablesScaling(t *testing.T) {
 		"GDK_SCALE=2",
 		"GDK_DPI_SCALE=0.5",
 		"QT_SCALE_FACTOR=2",
-		"XCURSOR_SIZE=48",
+		"XCURSOR_SIZE=40",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("run args missing %q:\n%s", want, joined)
@@ -564,7 +595,7 @@ func TestVNCAutoSettingsUseDetectedHiDPIDisplay(t *testing.T) {
 		"GDK_SCALE=2",
 		"GDK_DPI_SCALE=0.5",
 		"QT_SCALE_FACTOR=2",
-		"XCURSOR_SIZE=48",
+		"XCURSOR_SIZE=40",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("run args missing %q:\n%s", want, joined)

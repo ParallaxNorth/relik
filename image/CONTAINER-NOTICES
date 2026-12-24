@@ -119,8 +119,9 @@ and verified with a pinned SHA-256 checksum before installation at
 
 Lootbox
 -------
-Lootbox 0.1.0 is the standalone application from
+Lootbox 0.2.0 is the standalone application from
 https://github.com/ParallaxNorth/lootbox. It is installed from a pinned
 release archive downloaded during the image build, verified with a pinned
-SHA-256 checksum, and placed at /usr/local/bin/lootbox. See the upstream
-repository for source code and license information.
+SHA-256 checksum, and placed at /usr/local/bin/lootbox. Lootbox is licensed
+under the Apache License, Version 2.0; a copy is at
+/usr/share/doc/relik/licenses/Apache-2.0.txt.

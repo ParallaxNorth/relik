@@ -1,0 +1,48 @@
+#!/bin/bash
+set -euo pipefail
+
+scale="${RELIK_VNC_SCALE:-1}"
+case "$scale" in
+  1|2|3|4) ;;
+  *)
+    echo "relik-xfce-session: RELIK_VNC_SCALE must be between 1 and 4" >&2
+    exit 1
+    ;;
+esac
+
+# Set an xfconf property, creating it when it is not present yet.
+xfconf_set() {
+  local channel="$1" prop="$2" type="$3" value="$4"
+  if xfconf-query -c "$channel" -p "$prop" >/dev/null 2>&1; then
+    xfconf-query -c "$channel" -p "$prop" -s "$value"
+  else
+    xfconf-query -c "$channel" -p "$prop" -n -t "$type" -s "$value"
+  fi
+}
+
+dpi=$((96 * scale))
+if [ "$scale" -gt 1 ]; then
+  wm_theme="Default-xhdpi"
+  # HiDPI cursors use one 8px step less than pure scaling (40 at 2x).
+  cursor_size=$((24 * scale - 8))
+else
+  wm_theme="Default"
+  cursor_size=24
+fi
+cursor_size="${XCURSOR_SIZE:-$cursor_size}"
+
+# GTK scaling. UnscaledDPI is kept at 96 DPI (in 1/1024 units) while Xft/DPI
+# carries the full DPI so non-GTK X11 apps scale too. GDK_DPI_SCALE (set by the
+# container environment for scales > 1) compensates in GTK3.
+xfconf_set xsettings /Gdk/WindowScalingFactor int "$scale"
+xfconf_set xsettings /Gdk/UnscaledDPI int 98304
+xfconf_set xsettings /Xft/DPI int "$dpi"
+xfconf_set xsettings /Gtk/CursorThemeSize int "$cursor_size"
+xfconf_set xsettings /Net/ThemeName string Adwaita
+xfconf_set xsettings /Net/IconThemeName string Adwaita
+
+# Window manager decorations and compositing appropriate for the scale.
+xfconf_set xfwm4 /general/theme string "$wm_theme"
+xfconf_set xfwm4 /general/use_compositing bool false
+
+exec xfce4-session

@@ -2,10 +2,12 @@ package cli
 
 import (
 	"bytes"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/ParallaxNorth/relik/internal/config"
 	"github.com/ParallaxNorth/relik/internal/ui"
 )
 
@@ -27,6 +29,41 @@ func TestVersionCommand(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "relik ") || !strings.Contains(out.String(), "Default image:") {
 		t.Fatalf("unexpected version output: %q", out.String())
+	}
+}
+
+func TestRootNoArgsShowsHelp(t *testing.T) {
+	app, out, _ := newTestApp(t)
+	root := NewRootCmd(app)
+	root.SetOut(out)
+	root.SetArgs([]string{})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("root help error: %v", err)
+	}
+	got := out.String()
+	for _, want := range []string{"Usage:", "Available Commands:", "shell"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("help output missing %q:\n%s", want, got)
+		}
+	}
+	if _, err := os.Stat(config.ConfigPath()); !os.IsNotExist(err) {
+		t.Fatalf("root help should not create config file, stat err = %v", err)
+	}
+}
+
+func TestVNCCursorSize(t *testing.T) {
+	for _, tc := range []struct {
+		scale int
+		want  int
+	}{
+		{1, 24},
+		{2, 40},
+		{3, 64},
+		{4, 88},
+	} {
+		if got := vncCursorSize(tc.scale); got != tc.want {
+			t.Errorf("vncCursorSize(%d) = %d, want %d", tc.scale, got, tc.want)
+		}
 	}
 }
 

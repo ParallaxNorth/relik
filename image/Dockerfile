@@ -20,6 +20,7 @@ RUN apt-get update \
       python3 \
       tzdata \
       zsh \
+      sudo \
       curl \
       ca-certificates \
       jq \
@@ -28,12 +29,23 @@ RUN apt-get update \
       tigervnc-tools \
       novnc \
       websockify \
-      openbox \
+      xfce4-session \
+      xfwm4 \
+      xfce4-panel \
+      xfdesktop4 \
+      xfce4-settings \
+      xfconf \
+      xfce4-appfinder \
+      xfce4-terminal \
+      thunar \
       xterm \
+      adwaita-icon-theme \
+      hicolor-icon-theme \
       dbus-x11 \
       fonts-dejavu-core \
       xfonts-base \
       x11-xserver-utils \
+      xclip \
  && apt-get clean \
  && rm -rf /var/lib/apt/lists/* \
  && mkdir -p \
@@ -44,7 +56,8 @@ RUN apt-get update \
       /opt/firefox/extensions \
       /opt/relik/resources \
       /usr/share/doc/relik/licenses \
-      /var/lib/openbox
+      /tmp/.X11-unix \
+ && chmod 1777 /tmp/.X11-unix
 
 # Atuin is no longer available in Kali rolling's apt repositories. Install a
 # pinned static musl release binary and verify its SHA-256 checksum.
@@ -77,17 +90,17 @@ RUN set -eux; \
 
 # Install the standalone lootbox application from a pinned release archive
 # and verify its SHA-256 checksum.
-ARG LOOTBOX_VERSION=0.1.0
+ARG LOOTBOX_VERSION=0.2.0
 RUN set -eux; \
     arch="$(dpkg --print-architecture)"; \
     case "$arch" in \
       amd64) \
         asset="lootbox_${LOOTBOX_VERSION}_linux_amd64.tar.gz"; \
-        sha256="bd0cdde8a1055e836203e0fbf4f7842ac396eb8615fe94367d84a17c1984bbdb" \
+        sha256="51e0f83865bb6e45ae5d9427a60fd3808a97da350f5986da2a3d507cfd4fde82" \
         ;; \
       arm64) \
         asset="lootbox_${LOOTBOX_VERSION}_linux_arm64.tar.gz"; \
-        sha256="ad5f5dd3ffe5688b7aa1cd27a5f7f8f3f4f6b6f07475da8d6a579cd49b7500ff" \
+        sha256="8942ab51b005fe74e96b3acb94f4f27d9cf818742940f7def463efc9559cd89b" \
         ;; \
       *) \
         echo "unsupported architecture: $arch" >&2; \
@@ -105,12 +118,16 @@ RUN set -eux; \
     rm -rf "$archive" "$extract_dir"
 
 COPY image/zshrc /root/.zshrc
+COPY image/tmux.conf /etc/tmux.conf
 COPY image/atuin-config.toml /root/.config/atuin/config.toml
 COPY image/pentest-history /root/.zsh_history
 COPY image/relik-start /usr/local/bin/relik-start
+COPY image/relik-xfce-session /usr/local/bin/relik-xfce-session
+COPY image/xclip /usr/local/bin/xclip
 COPY image/firefox-policies.json /usr/lib/firefox-esr/distribution/policies.json
-COPY image/openbox-menu.xml /etc/xdg/openbox/menu.xml
-COPY image/openbox-debian-menu.xml /var/lib/openbox/debian-menu.xml
+COPY image/xfce4-panel.xml /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml
+COPY image/xfce4-session.xml /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-session.xml
+COPY image/chromium.d/ /etc/chromium.d/
 COPY LICENSE NOTICE THIRD_PARTY_NOTICES image/CONTAINER-NOTICES /usr/share/doc/relik/
 COPY image/licenses/ /usr/share/doc/relik/licenses/
 
@@ -148,8 +165,15 @@ RUN set -eux; \
 # import the pentest command cheatsheet into Atuin, and validate the setup.
 RUN set -eux; \
     cp /usr/lib/firefox-esr/distribution/policies.json /etc/firefox-esr/policies/policies.json; \
-    chmod 755 /usr/local/bin/relik-start /usr/local/bin/lootbox; \
+    chmod 755 /usr/local/bin/relik-start /usr/local/bin/relik-xfce-session \
+      /usr/local/bin/xclip /usr/local/bin/lootbox; \
     bash -n /usr/local/bin/relik-start; \
+    bash -n /usr/local/bin/relik-xfce-session; \
+    bash -n /usr/local/bin/xclip; \
+    sh -n /etc/chromium.d/relik; \
+    tmux -L relik-build-check -f /etc/tmux.conf new-session -d -s check; \
+    tmux -L relik-build-check show-options -gv set-clipboard | grep -qx on; \
+    tmux -L relik-build-check kill-server; \
     /usr/local/bin/lootbox --version >/dev/null; \
     dpkg-query -W -f='${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\n' \
       > /usr/share/doc/relik/package-manifest.txt; \
@@ -162,18 +186,34 @@ RUN set -eux; \
     cp -a /root/.atuin /etc/skel/.atuin; \
     cp /root/.zsh_history /etc/skel/.zsh_history; \
     cp /root/.zshrc /etc/skel/.zshrc; \
+    cp /etc/tmux.conf /root/.tmux.conf; \
+    cp /etc/tmux.conf /etc/skel/.tmux.conf; \
     cp /root/.config/atuin/config.toml /etc/skel/.config/atuin/config.toml; \
     chmod 644 /root/.zshrc /etc/skel/.zshrc \
+      /root/.tmux.conf /etc/skel/.tmux.conf /etc/tmux.conf \
       /root/.config/atuin/config.toml /etc/skel/.config/atuin/config.toml; \
+    chmod 600 /root/.zsh_history /etc/skel/.zsh_history; \
     usermod -s /usr/bin/zsh root; \
     useradd -D -s /usr/bin/zsh; \
+    useradd -m -U -s /usr/bin/zsh -c 'relik user' relik; \
+    passwd -d relik >/dev/null; \
+    usermod -aG sudo relik; \
+    printf '%s\n' 'relik ALL=(ALL:ALL) NOPASSWD: ALL' > /etc/sudoers.d/relik; \
+    chmod 0440 /etc/sudoers.d/relik; \
+    visudo -cf /etc/sudoers.d/relik >/dev/null; \
+    cp -a /etc/skel/. /home/relik/; \
+    chown -R relik:relik /home/relik; \
     zsh -n /root/.zshrc; \
     atuin init zsh >/dev/null
 
 # Pre-populate the tealdeer (tldr) page cache.
 RUN tldr --update
 
-WORKDIR /root
+ENV HOME=/home/relik
+
+WORKDIR /home/relik
+
+USER relik
 
 EXPOSE 6080
 

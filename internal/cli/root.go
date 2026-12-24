@@ -86,7 +86,9 @@ The first run asks a few questions and saves defaults to
 ~/.config/relik/relik.conf. A resources directory at
 ~/.local/share/relik/resources is created and mounted read-only at
 /opt/relik/resources in new containers.`,
-		Example: `  relik                              # create/start/enter the default container
+		Example: `  relik                              # show help
+  relik shell                        # create/start/enter the default container
+  relik start                        # create/start the default container
   relik work                         # create/start/enter the "work" container
   relik enter work
   relik --mount ~/Projects/CTF:/CTF enter work
@@ -116,6 +118,9 @@ The first run asks a few questions and saves defaults to
 			if isConfigFreeCommand(cmd) {
 				return nil
 			}
+			if cmd == cmd.Root() && len(args) == 0 {
+				return nil
+			}
 			if err := app.ensureConfig(); err != nil {
 				return err
 			}
@@ -125,7 +130,7 @@ The first run asks a few questions and saves defaults to
 		RunE: func(cmd *cobra.Command, args []string) error {
 			switch len(args) {
 			case 0:
-				return app.enterContainer(relik.DefaultName)
+				return cmd.Help()
 			case 1:
 				return app.enterContainer(args[0])
 			default:
@@ -500,6 +505,22 @@ func (a *App) resolveVNCSettings(configuredGeometry string, configuredScale int)
 	return geometry, configuredScale
 }
 
+const (
+	vncBaseCursorSize = 24
+	vncCursorStep     = 8
+)
+
+// vncCursorSize returns the X cursor size for a desktop scale. HiDPI scales
+// step one 8px cursor size smaller than pure multiplication to avoid an
+// oversized cursor (40 instead of 48 at 2x).
+func vncCursorSize(scale int) int {
+	size := vncBaseCursorSize * scale
+	if scale > 1 {
+		size -= vncCursorStep
+	}
+	return size
+}
+
 // vncDesktopEnv returns the application scaling variables for a HiDPI NoVNC
 // desktop. They are set on the container so shells opened by docker exec see
 // the same scaling as applications started from the desktop menu.
@@ -513,7 +534,7 @@ func vncDesktopEnv(scale int) []string {
 		"GDK_SCALE=" + strconv.Itoa(scale),
 		"GDK_DPI_SCALE=" + dpiScale,
 		"QT_SCALE_FACTOR=" + strconv.Itoa(scale),
-		"XCURSOR_SIZE=" + strconv.Itoa(24*scale),
+		"XCURSOR_SIZE=" + strconv.Itoa(vncCursorSize(scale)),
 	}
 }
 

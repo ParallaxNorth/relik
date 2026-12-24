@@ -1,0 +1,77 @@
+#!/bin/bash
+# relik xclip wrapper.
+#
+# Desktop sessions (NoVNC/Xfce) use the real xclip so copied text is placed on
+# the X11 clipboard and synchronized by noVNC. Shells entered from the host
+# terminal (relik enter / relik shell) receive RELIK_HOST_TERMINAL=1 and use
+# OSC 52 instead, because the container's X11 clipboard is not the host
+# terminal clipboard. OSC 52 is also the fallback when no X display is
+# available (containers created without NoVNC).
+set -uo pipefail
+
+real_xclip=/usr/bin/xclip
+copy=0
+
+for arg in "$@"; do
+  case "$arg" in
+    -i|-in) copy=1 ;;
+  esac
+done
+
+if [ "$copy" -ne 1 ]; then
+  exec "$real_xclip" "$@"
+fi
+
+tmp="$(mktemp)" || exit 1
+trap 'rm -f "$tmp"' EXIT
+
+cat > "$tmp" || exit 1
+
+prefer_terminal=0
+if [ "${RELIK_HOST_TERMINAL:-}" = "1" ] || [ -z "${DISPLAY:-}" ]; then
+  prefer_terminal=1
+fi
+
+if [ "$prefer_terminal" -eq 0 ] && "$real_xclip" "$@" < "$tmp" 2>/dev/null; then
+  exit 0
+fi
+
+if command -v base64 >/dev/null 2>&1; then
+  encoded="$(base64 < "$tmp" | tr -d '\n')"
+else
+  echo "relik-xclip: base64 is required for OSC 52 clipboard fallback" >&2
+  exit 1
+fi
+
+write_osc52() {
+  local path
+  # atotto/clipboard connects xclip's stdout/stderr to /dev/null, so look for
+  # the controlling terminal first and then the parent terminal file
+  # descriptors (which point at the host terminal inside docker exec -it).
+  for path in /dev/tty "/proc/$PPID/fd/1" "/proc/$PPID/fd/2" "/proc/$PPID/fd/0"; do
+    [ -e "$path" ] || continue
+    if { exec 9<>"$path"; } 2>/dev/null; then
+      if [ -t 9 ]; then
+        if printf '\033]52;c;%s\a' "$encoded" >&9 2>/dev/null; then
+          exec 9>&-
+          return 0
+        fi
+      fi
+      exec 9>&-
+    fi
+  done
+  return 1
+}
+
+if write_osc52; then
+  exit 0
+fi
+
+# If OSC 52 could not be delivered but an X display is available, fall back to
+# the X11 clipboard.
+if [ "$prefer_terminal" -eq 1 ] && [ -n "${DISPLAY:-}" ] && "$real_xclip" "$@" < "$tmp" 2>/dev/null; then
+  exit 0
+fi
+
+echo "relik-xclip: unable to copy to clipboard (no terminal or X display available)" >&2
+exit 1

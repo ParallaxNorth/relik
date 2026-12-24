@@ -409,9 +409,11 @@ func detachKeys() string {
 	return defaultDockerDetachKeys
 }
 
+const hostTerminalEnv = "RELIK_HOST_TERMINAL=1"
+
 // ExecInteractive runs an interactive shell inside a container.
 func (c *Client) ExecInteractive(container, shell string, stdin io.Reader, stdout, stderr io.Writer) error {
-	args := []string{"exec", "-it", "--detach-keys", detachKeys(), container}
+	args := []string{"exec", "-it", "--env", hostTerminalEnv, "--detach-keys", detachKeys(), container}
 	if shell == "" || shell == "auto" {
 		args = append(args, "sh", "-c", autoShellCommand)
 	} else {
@@ -423,7 +425,7 @@ func (c *Client) ExecInteractive(container, shell string, stdin io.Reader, stdou
 // ExecInteractiveWithLog runs an interactive shell wrapped in script(1) so
 // the full terminal session is written to logPath inside the container.
 func (c *Client) ExecInteractiveWithLog(container, shell, logPath string, stdin io.Reader, stdout, stderr io.Writer) error {
-	args := []string{"exec", "-it", "--detach-keys", detachKeys(), container, "script", "-qefac", shellCommand(shell), logPath}
+	args := []string{"exec", "-it", "--env", hostTerminalEnv, "--detach-keys", detachKeys(), container, "script", "-qefac", shellCommand(shell), logPath}
 	return c.runInteractive(args, stdin, stdout, stderr)
 }
 

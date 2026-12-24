@@ -1,0 +1,4 @@
+# relik Chromium defaults, sourced by /usr/bin/chromium.
+# Chromium's own scaling follows GDK_SCALE; keep it at 1x under the Xfce VNC
+# session (which otherwise exports GDK_SCALE for Xfce/GTK apps).
+export GDK_SCALE=1
