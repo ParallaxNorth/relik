@@ -9,8 +9,14 @@ them, and uses a preconfigured Kali image with common tools installed.
 ## Features
 
 - Single static binary for Linux, macOS, and Windows (`amd64` and `arm64`).
-- Persistent containers with `enter`, `start`, `stop`, `rm`, `list`, `info`,
-  cloning, and clone-image pruning.
+- Persistent containers with `enter`, `exec`, `start`, `stop`, `rm`, `list`,
+  `info`, cloning, and clone-image pruning.
+- Non-interactive command execution with `exec` (working directory, environment
+  variables, stdin, and automatic TTY detection) for scripts and external agent
+  harnesses.
+- Run the OpenCode agent inside a container with `relik agent opencode [NAME]`,
+  installing the pinned OpenCode binary on first use and importing credentials
+  from the host when available.
 - Preconfigured Kali image with `kali-linux-headless`, `tmux`, `neovim`,
   `atuin`, `zsh`, Firefox ESR, and a NoVNC desktop stack (TigerVNC, Xfce,
   noVNC, websockify).
@@ -70,6 +76,13 @@ relik shell
 # Create/start/enter a named container
 relik enter work
 
+# Run a command inside a container
+relik exec work -- id
+relik exec work --workdir /home/relik --env FOO=bar -- sh -c 'echo "$FOO"'
+
+# Run OpenCode inside a container with host credentials imported
+relik --mount "$PWD:$PWD" agent opencode work
+
 # Manage it
 relik info work
 relik stop work
@@ -121,6 +134,7 @@ make build     # build ./relik for the current platform
 make test      # Go tests
 make vet       # go vet ./...
 make notices   # regenerate THIRD_PARTY_NOTICES
+make update-pins # update pinned OpenCode, Atuin, lootbox, and Firefox extension versions/checksums
 make cross     # cross-compile release targets into dist/
 make image     # build the container image locally (auto-uses docker or podman; override with CONTAINER_RUNTIME)
 ```

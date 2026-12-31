@@ -13,6 +13,7 @@ RUN apt-get update \
       kali-linux-headless \
       tmux \
       neovim \
+      ripgrep \
       iputils-ping \
       arsenal-ng \
       tealdeer \

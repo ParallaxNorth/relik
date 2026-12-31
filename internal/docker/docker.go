@@ -634,6 +634,37 @@ func detachKeys() string {
 
 const hostTerminalEnv = "RELIK_HOST_TERMINAL=1"
 
+// ExecOptions configures a command run inside a container.
+type ExecOptions struct {
+	// TTY allocates a pseudo-TTY for the command.
+	TTY bool
+	// Workdir sets the working directory inside the container.
+	Workdir string
+	// Env adds environment variables in KEY=VALUE form.
+	Env []string
+}
+
+// Exec runs a command inside a running container, attaching stdin/stdout.
+func (c *Client) Exec(container string, command []string, opts ExecOptions, stdin io.Reader, stdout, stderr io.Writer) error {
+	attach := "-i"
+	if opts.TTY {
+		attach = "-it"
+	}
+	args := []string{"exec", attach}
+	if opts.TTY {
+		args = append(args, "--detach-keys", detachKeys())
+	}
+	if opts.Workdir != "" {
+		args = append(args, "--workdir", opts.Workdir)
+	}
+	for _, env := range opts.Env {
+		args = append(args, "--env", env)
+	}
+	args = append(args, container)
+	args = append(args, command...)
+	return c.runInteractive(args, stdin, stdout, stderr)
+}
+
 // ExecInteractive runs an interactive shell inside a container.
 func (c *Client) ExecInteractive(container, shell string, stdin io.Reader, stdout, stderr io.Writer) error {
 	args := []string{"exec", "-it", "--env", hostTerminalEnv, "--detach-keys", detachKeys(), container}

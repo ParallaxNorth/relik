@@ -58,7 +58,7 @@ if [ "$1" = "run" ]; then
 fi
 if [ "$1" = "exec" ]; then
   printf '%s\n' "$@" > "$FAKE_DOCKER_EXEC_ARGS"
-  exit 0
+  exit "${FAKE_DOCKER_EXEC_EXIT:-0}"
 fi
 if [ "$1" = "start" ] || [ "$1" = "stop" ] || [ "$1" = "rm" ] || [ "$1" = "create" ]; then
   exit 0

@@ -1,0 +1,62 @@
+name: Update Pinned Tools
+
+on:
+  schedule:
+    # Weekly, shortly after the image rebuild window.
+    - cron: "43 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+          cache: true
+
+      - name: Update pinned tools
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/update-pinned-tools.py
+
+      - name: Test updated pins
+        run: go test ./...
+
+      - name: Check for changes
+        id: changes
+        run: |
+          if git diff --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git diff --stat
+          fi
+
+      - name: Create or update pull request
+        if: steps.changes.outputs.changed == 'true'
+        env:
+          # A PAT/app token is optional. With the default GITHUB_TOKEN the PR is
+          # created, but pull_request workflows are not triggered by that token.
+          GH_TOKEN: ${{ secrets.RELIK_UPDATE_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          branch="chore/update-pinned-tools"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$branch"
+          git add image/Dockerfile image/CONTAINER-NOTICES image/firefox-policies.json internal/agent/opencode.go
+          git commit -m "Update pinned tools"
+          git push --force origin "$branch"
+          if [ "$(gh pr list --head "$branch" --state open --json number --jq 'length')" = "0" ]; then
+            gh pr create \
+              --base master \
+              --head "$branch" \
+              --title "Update pinned tools" \
+              --body "Automated update of pinned tool versions and checksums."
+          fi

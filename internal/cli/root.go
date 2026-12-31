@@ -48,7 +48,8 @@ type App struct {
 	stdin       io.Reader
 	interactive *bool
 
-	detectDisplay func() (display.Info, error)
+	detectDisplay      func() (display.Info, error)
+	exportOpenCodeAuth func() ([]byte, bool, error)
 
 	dockerClient *docker.Client
 }
@@ -92,6 +93,9 @@ The first run asks a few questions and saves defaults to
   relik work                         # create/start/enter the "work" container
   relik enter work
   relik --mount ~/Projects:/Projects enter work
+  relik exec work -- id
+  relik exec work --workdir /home/relik --env FOO=bar -- sh -c 'echo "$FOO"'
+  relik agent opencode work     # run OpenCode inside the container
   relik start work --mount ~/scratch:/scratch --logging
   relik --vnc enter desktop          # enable the VNC web desktop on creation
   relik info work                    # show status, VNC URL, and password
@@ -155,6 +159,8 @@ The first run asks a few questions and saves defaults to
 
 	root.AddCommand(
 		newEnterCmd(app),
+		newExecCmd(app),
+		newAgentCmd(app),
 		newStartCmd(app),
 		newStopCmd(app),
 		newRemoveCmd(app),

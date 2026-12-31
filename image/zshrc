@@ -24,9 +24,9 @@ bindkey -M emacs '^[' send-break
 autoload -Uz compinit
 compinit
 
-# User binaries and scripts from the host resources directory
+# User-installed binaries and scripts from the host resources directory
 typeset -U path PATH
-path=("/opt/relik/resources" $path)
+path=("$HOME/.local/bin" "/opt/relik/resources" $path)
 export PATH
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/runtime-$(id -u)}"
 mkdir -p "$XDG_RUNTIME_DIR" 2>/dev/null || true

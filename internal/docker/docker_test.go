@@ -3,6 +3,8 @@
 package docker
 
 import (
+	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -65,6 +67,78 @@ func TestCreateContainerArgs(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("args mismatch\ngot:  %q\nwant: %q", got, want)
+	}
+}
+
+func TestExecArgs(t *testing.T) {
+	argsFile := filepath.Join(t.TempDir(), "args.txt")
+	t.Setenv("FAKE_DOCKER_ARGS", argsFile)
+	script := writeFakeDocker(t, `printf '%s\n' "$@" > "$FAKE_DOCKER_ARGS"`+"\n")
+	client := NewWithPrefix(script)
+
+	err := client.Exec("relik-work", []string{"sh", "-c", "echo hi"}, ExecOptions{
+		Workdir: "/home/relik",
+		Env:     []string{"FOO=bar", "BAZ=qux"},
+	}, strings.NewReader(""), io.Discard, io.Discard)
+	if err != nil {
+		t.Fatalf("Exec error: %v", err)
+	}
+	data, err := os.ReadFile(argsFile)
+	if err != nil {
+		t.Fatalf("read args: %v", err)
+	}
+	got := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
+	want := []string{
+		"exec", "-i",
+		"--workdir", "/home/relik",
+		"--env", "FOO=bar",
+		"--env", "BAZ=qux",
+		"relik-work",
+		"sh", "-c", "echo hi",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("args mismatch\ngot:  %q\nwant: %q", got, want)
+	}
+}
+
+func TestExecTTYArgs(t *testing.T) {
+	argsFile := filepath.Join(t.TempDir(), "args.txt")
+	t.Setenv("FAKE_DOCKER_ARGS", argsFile)
+	script := writeFakeDocker(t, `printf '%s\n' "$@" > "$FAKE_DOCKER_ARGS"`+"\n")
+	client := NewWithPrefix(script)
+
+	err := client.Exec("relik-work", []string{"id"}, ExecOptions{TTY: true}, strings.NewReader(""), io.Discard, io.Discard)
+	if err != nil {
+		t.Fatalf("Exec error: %v", err)
+	}
+	data, err := os.ReadFile(argsFile)
+	if err != nil {
+		t.Fatalf("read args: %v", err)
+	}
+	got := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
+	want := []string{"exec", "-it", "--detach-keys", "ctrl-^", "relik-work", "id"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("args mismatch\ngot:  %q\nwant: %q", got, want)
+	}
+}
+
+func TestExecStreamsIO(t *testing.T) {
+	t.Setenv("FAKE_DOCKER_ARGS", filepath.Join(t.TempDir(), "args.txt"))
+	script := writeFakeDocker(t, `cat
+printf 'stderr-line\n' >&2
+`)
+	client := NewWithPrefix(script)
+
+	var stdout, stderr bytes.Buffer
+	err := client.Exec("relik-work", []string{"cat"}, ExecOptions{}, strings.NewReader("hello\n"), &stdout, &stderr)
+	if err != nil {
+		t.Fatalf("Exec error: %v", err)
+	}
+	if stdout.String() != "hello\n" {
+		t.Errorf("stdout = %q, want %q", stdout.String(), "hello\n")
+	}
+	if stderr.String() != "stderr-line\n" {
+		t.Errorf("stderr = %q, want %q", stderr.String(), "stderr-line\n")
 	}
 }
 

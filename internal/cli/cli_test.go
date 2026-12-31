@@ -83,6 +83,17 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{"--mount", "/tmp:/", "enter", "work"}, "refusing to mount over container root"},
 		{[]string{"--mount", "/tmp:relative", "work"}, "must be an absolute path"},
 		{[]string{"rmi", "bad/name"}, "not a relik clone image"},
+		{[]string{"exec"}, "usage: relik exec <NAME> [--] <COMMAND...>"},
+		{[]string{"exec", "work"}, "usage: relik exec <NAME> [--] <COMMAND...>"},
+		{[]string{"exec", "bad name", "--", "true"}, "invalid name 'bad name'"},
+		{[]string{"exec", "work", "--workdir", "relative", "--", "true"}, "must be an absolute container path"},
+		{[]string{"exec", "work", "--env", "NOVALUE", "--", "true"}, "expected KEY=VALUE"},
+		{[]string{"exec", "work", "--env", "=value", "--", "true"}, "expected KEY=VALUE"},
+		{[]string{"agent"}, "usage: relik agent <opencode> [NAME] [-- ARGS...]"},
+		{[]string{"agent", "bogus"}, "unknown agent 'bogus' (available: opencode)"},
+		{[]string{"agent", "opencode", "a", "b"}, "usage: relik agent opencode [NAME] [-- ARGS...]"},
+		{[]string{"agent", "opencode", "bad name"}, "invalid name 'bad name'"},
+		{[]string{"agent", "opencode", "work", "--workdir", "relative"}, "must be an absolute container path"},
 	}
 	for _, tc := range tests {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {

@@ -11,7 +11,7 @@ IMAGE ?= ghcr.io/parallaxnorth/relik:latest
 # Prefer Docker when installed, otherwise fall back to Podman.
 CONTAINER_RUNTIME ?= $(shell if command -v docker >/dev/null 2>&1; then echo docker; elif command -v podman >/dev/null 2>&1; then echo podman; else echo docker; fi)
 
-.PHONY: build test vet fmt cross image clean notices
+.PHONY: build test vet fmt cross image clean notices update-pins
 
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BINARY) .
@@ -24,6 +24,9 @@ vet:
 
 notices:
 	python3 scripts/update-third-party-notices.py
+
+update-pins:
+	python3 scripts/update-pinned-tools.py
 
 fmt:
 	gofmt -w .
