@@ -267,7 +267,7 @@ func (a *App) cloneContainer(sourceName, newName string) error {
 		return fmt.Errorf("container already exists: %s", newName)
 	}
 
-	image := relik.CloneImageRef(newName)
+	image := client.CloneImageRef(newName)
 	created := time.Now().UTC().Format("2006-01-02T15:04:05Z")
 	changes := []string{
 		"LABEL relik.clone=true",
@@ -380,7 +380,7 @@ func (a *App) stateStyle(state string) func(string) string {
 	switch state {
 	case "running":
 		return a.UI.Success
-	case "exited", "created":
+	case "exited", "created", "stopped":
 		return a.UI.Dim
 	default:
 		return a.UI.Warn

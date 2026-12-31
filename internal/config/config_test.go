@@ -31,6 +31,9 @@ func TestDefaultConfig(t *testing.T) {
 	if cfg.Timezone != "" {
 		t.Errorf("Timezone = %q, want empty host default", cfg.Timezone)
 	}
+	if len(cfg.DefaultMounts) != 0 {
+		t.Errorf("DefaultMounts = %q, want no default mounts", cfg.DefaultMounts)
+	}
 	if !cfg.Resources.Enabled {
 		t.Error("Resources.Enabled should default to true")
 	}

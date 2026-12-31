@@ -514,6 +514,7 @@ func TestVNCFlagEnablesContainer(t *testing.T) {
 		"RELIK_NOVNC=true",
 		"RELIK_VNC_GEOMETRY=1920x1080",
 		"RELIK_VNC_SCALE=1",
+		"GLYCIN_DISABLE_SANDBOX=i-know-the-risks",
 		"--publish\n127.0.0.1::6080",
 		"DISPLAY=:1",
 	} {

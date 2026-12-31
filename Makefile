@@ -8,6 +8,8 @@ LDFLAGS := -s -w \
 	-X $(PKG).Commit=$(COMMIT) \
 	-X $(PKG).Date=$(DATE)
 IMAGE ?= ghcr.io/parallaxnorth/relik:latest
+# Prefer Docker when installed, otherwise fall back to Podman.
+CONTAINER_RUNTIME ?= $(shell if command -v docker >/dev/null 2>&1; then echo docker; elif command -v podman >/dev/null 2>&1; then echo podman; else echo docker; fi)
 
 .PHONY: build test vet fmt cross image clean notices
 
@@ -36,7 +38,7 @@ cross:
 	GOOS=windows GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o dist/relik-windows-arm64.exe .
 
 image:
-	docker build -f image/Dockerfile -t $(IMAGE) .
+	$(CONTAINER_RUNTIME) build -f image/Dockerfile -t $(IMAGE) .
 
 clean:
 	rm -rf dist $(BINARY) $(BINARY).exe

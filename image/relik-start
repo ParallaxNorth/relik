@@ -1,6 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 
+# Keep processes from writing core dumps into the host kernel's coredump handler.
+ulimit -c 0 2>/dev/null || true
+
 if [ "${RELIK_NOVNC:-false}" != "true" ]; then
   exec sleep infinity
 fi
@@ -82,6 +85,10 @@ fi
 export XDG_CURRENT_DESKTOP=XFCE
 export XDG_MENU_PREFIX=xfce-
 export DESKTOP_SESSION=xfce
+# Glycin's bubblewrap sandbox cannot nest inside rootless containers. Run its
+# image loaders unsandboxed inside the already-isolated container instead of
+# letting Xfce abort with icon-loading assertions.
+export GLYCIN_DISABLE_SANDBOX="${GLYCIN_DISABLE_SANDBOX:-i-know-the-risks}"
 
 dbus-launch --exit-with-session /usr/local/bin/relik-xfce-session \
   >"$log_dir/xfce.log" 2>&1 &
@@ -93,7 +100,37 @@ ws_pid=$!
 
 cleanup() {
   trap - EXIT TERM INT
-  kill "$ws_pid" "$session_pid" "$vnc_pid" 2>/dev/null || true
+
+  # Stop the web proxy first.
+  kill "$ws_pid" 2>/dev/null || true
+
+  # Terminate X clients before the X server. If Xtigervnc is killed first,
+  # Xfce processes can abort and dump core into the host coredump handler.
+  if command -v xfce4-session-logout >/dev/null 2>&1; then
+    xfce4-session-logout --fast --logout >/dev/null 2>&1 || true
+  fi
+  if command -v pkill >/dev/null 2>&1; then
+    for name in xfdesktop xfce4-panel xfwm4 xfce4-session xfsettingsd xfconfd; do
+      pkill -TERM -x "$name" 2>/dev/null || true
+    done
+    for _ in $(seq 1 30); do
+      if ! pgrep -x xfdesktop >/dev/null 2>&1 &&
+        ! pgrep -x xfce4-panel >/dev/null 2>&1 &&
+        ! pgrep -x xfwm4 >/dev/null 2>&1 &&
+        ! pgrep -x xfce4-session >/dev/null 2>&1; then
+        break
+      fi
+      sleep 0.1
+    done
+    for name in xfdesktop xfce4-panel xfwm4 xfce4-session xfsettingsd xfconfd; do
+      pkill -KILL -x "$name" 2>/dev/null || true
+    done
+  else
+    kill "$session_pid" 2>/dev/null || true
+    sleep 0.5
+  fi
+
+  kill "$session_pid" "$vnc_pid" 2>/dev/null || true
   wait "$ws_pid" "$session_pid" "$vnc_pid" 2>/dev/null || true
 }
 trap cleanup EXIT

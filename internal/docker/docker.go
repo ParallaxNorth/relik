@@ -1,4 +1,4 @@
-// Package docker wraps the docker CLI for relik.
+// Package docker wraps container runtime CLIs (Docker and Podman) for relik.
 package docker
 
 import (
@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"strconv"
@@ -17,14 +18,28 @@ import (
 	"github.com/ParallaxNorth/relik/internal/relik"
 )
 
-// ErrNotFound is returned when the docker CLI is not installed.
-var ErrNotFound = errors.New("docker CLI not found in PATH; install Docker from https://docs.docker.com/get-docker/")
+// Supported container runtimes.
+const (
+	RuntimeDocker = "docker"
+	RuntimePodman = "podman"
+)
 
-// CommandError describes a failed docker command.
+// ErrNotFound is returned when neither the docker nor podman CLI is installed.
+var ErrNotFound = errors.New("docker or podman CLI not found in PATH; install Docker from https://docs.docker.com/get-docker/ or Podman from https://podman.io/getting-started/installation")
+
+// CommandError describes a failed container runtime command.
 type CommandError struct {
+	Name   string
 	Args   []string
 	Err    error
 	Stderr string
+}
+
+func (e *CommandError) program() string {
+	if e.Name != "" {
+		return e.Name
+	}
+	return RuntimeDocker
 }
 
 func (e *CommandError) Error() string {
@@ -32,15 +47,15 @@ func (e *CommandError) Error() string {
 		return msg
 	}
 	if e.Err != nil {
-		return fmt.Sprintf("docker %s failed: %v", strings.Join(e.Args, " "), e.Err)
+		return fmt.Sprintf("%s %s failed: %v", e.program(), strings.Join(e.Args, " "), e.Err)
 	}
-	return fmt.Sprintf("docker %s failed", strings.Join(e.Args, " "))
+	return fmt.Sprintf("%s %s failed", e.program(), strings.Join(e.Args, " "))
 }
 
 // Unwrap returns the underlying process error.
 func (e *CommandError) Unwrap() error { return e.Err }
 
-// Detail returns the docker stderr message, if any.
+// Detail returns the runtime stderr message, if any.
 func (e *CommandError) Detail() string {
 	if msg := strings.TrimSpace(e.Stderr); msg != "" {
 		return msg
@@ -51,37 +66,204 @@ func (e *CommandError) Detail() string {
 	return ""
 }
 
-// Client runs docker commands, automatically using sudo when needed on Linux.
+// Client runs commands through Docker or Podman.
 type Client struct {
-	prefix []string
+	prefix   []string
+	runtime  string
+	rootless bool
 }
 
-// Detect locates the docker CLI and chooses whether sudo is needed.
-func Detect() (*Client, error) {
-	dockerPath, err := exec.LookPath("docker")
-	if err != nil {
-		return nil, ErrNotFound
+// Runtime returns the selected container runtime ("docker" or "podman").
+func (c *Client) Runtime() string {
+	if c.runtime != "" {
+		return c.runtime
 	}
+	if len(c.prefix) > 0 {
+		base := strings.ToLower(filepath.Base(c.prefix[len(c.prefix)-1]))
+		if strings.Contains(base, RuntimePodman) {
+			return RuntimePodman
+		}
+	}
+	return RuntimeDocker
+}
 
+// IsPodman reports whether this client drives Podman.
+func (c *Client) IsPodman() bool { return c.Runtime() == RuntimePodman }
+
+// Rootless reports whether this client drives rootless Podman.
+func (c *Client) Rootless() bool { return c.IsPodman() && c.rootless }
+
+func (c *Client) name() string { return c.Runtime() }
+
+func requestedRuntime() string {
+	for _, key := range []string{"RELIK_CONTAINER_RUNTIME", "RELIK_RUNTIME", "RELIK_ENGINE", "RELIK_CONTAINER_ENGINE"} {
+		if v := strings.ToLower(strings.TrimSpace(os.Getenv(key))); v != "" {
+			return v
+		}
+	}
+	return "auto"
+}
+
+// Detect locates Docker or Podman and configures rootless/sudo handling.
+func Detect() (*Client, error) {
+	requested := requestedRuntime()
+	switch requested {
+	case "auto", "":
+		return detectAuto()
+	case RuntimeDocker:
+		dockerPath, err := exec.LookPath(RuntimeDocker)
+		if err != nil {
+			return nil, ErrNotFound
+		}
+		client, _ := detectDocker(dockerPath, "")
+		return client, nil
+	case RuntimePodman:
+		podmanPath, err := exec.LookPath(RuntimePodman)
+		if err != nil {
+			return nil, ErrNotFound
+		}
+		return detectPodman(podmanPath), nil
+	default:
+		return nil, fmt.Errorf("invalid container runtime %q (use %q or %q)", requested, RuntimeDocker, RuntimePodman)
+	}
+}
+
+func detectAuto() (*Client, error) {
+	dockerPath, dockerErr := exec.LookPath(RuntimeDocker)
+	podmanPath, podmanErr := exec.LookPath(RuntimePodman)
+
+	if dockerErr == nil && looksLikePodmanCLI(dockerPath, podmanPath) {
+		return detectPodman(dockerPath), nil
+	}
+	if dockerErr == nil {
+		client, shim := detectDocker(dockerPath, podmanPath)
+		if shim {
+			return detectPodman(dockerPath), nil
+		}
+		return client, nil
+	}
+	if podmanErr == nil {
+		return detectPodman(podmanPath), nil
+	}
+	return nil, ErrNotFound
+}
+
+// detectDocker locates the Docker CLI and chooses whether sudo is needed on
+// Linux. It reports shim=true when the docker CLI is actually a Podman shim.
+func detectDocker(dockerPath, podmanPath string) (*Client, bool) {
 	// On Linux, users not in the docker group need sudo. Only fall back to
 	// sudo when the probe specifically reports a permission problem so that
 	// daemon/socket errors are not hidden behind polkit prompts.
 	if runtime.GOOS == "linux" && !isRoot() {
 		cmd := exec.Command(dockerPath, "info")
 		out, infoErr := cmd.CombinedOutput()
-		if infoErr != nil && strings.Contains(strings.ToLower(string(out)), "permission denied") {
+		lower := strings.ToLower(string(out))
+		if strings.Contains(lower, "podman") {
+			return nil, true
+		}
+		if infoErr != nil && strings.Contains(lower, "permission denied") {
 			if sudoPath, lookErr := exec.LookPath("sudo"); lookErr == nil {
-				return &Client{prefix: []string{sudoPath, dockerPath}}, nil
+				return &Client{prefix: []string{sudoPath, dockerPath}, runtime: RuntimeDocker}, false
 			}
 		}
 	}
+	return &Client{prefix: []string{dockerPath}, runtime: RuntimeDocker}, false
+}
 
-	return &Client{prefix: []string{dockerPath}}, nil
+// looksLikePodmanCLI reports whether the docker CLI path is actually Podman
+// (for example the podman-docker compatibility package).
+func looksLikePodmanCLI(dockerPath, podmanPath string) bool {
+	if podmanPath == "" {
+		return false
+	}
+	if dockerPath == podmanPath {
+		return true
+	}
+	if dockerInfo, err := os.Stat(dockerPath); err == nil {
+		if podmanInfo, err := os.Stat(podmanPath); err == nil && os.SameFile(dockerInfo, podmanInfo) {
+			return true
+		}
+	}
+	out, err := exec.Command(dockerPath, "--version").CombinedOutput()
+	if err != nil {
+		return false
+	}
+	return strings.Contains(strings.ToLower(string(out)), RuntimePodman)
+}
+
+// detectPodman locates Podman and detects whether it is running rootless.
+// Rootless Podman is always invoked directly as the current user; relik never
+// wraps it in sudo.
+func detectPodman(podmanPath string) *Client {
+	client := &Client{
+		prefix:   []string{podmanPath},
+		runtime:  RuntimePodman,
+		rootless: defaultRootless(),
+	}
+	out, err := exec.Command(podmanPath, "info", "--format", "{{.Host.Security.Rootless}}").CombinedOutput()
+	if err == nil {
+		if rootless, ok := parseBool(string(out)); ok {
+			client.rootless = rootless
+			return client
+		}
+	}
+	if infoOut, infoErr := exec.Command(podmanPath, "info").CombinedOutput(); infoErr == nil {
+		if rootless, ok := parseRootlessInfo(string(infoOut)); ok {
+			client.rootless = rootless
+		}
+	}
+	return client
+}
+
+func parseBool(s string) (bool, bool) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "true":
+		return true, true
+	case "false":
+		return false, true
+	default:
+		return false, false
+	}
+}
+
+func parseRootlessInfo(out string) (bool, bool) {
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(strings.ToLower(line), "rootless:") {
+			continue
+		}
+		_, value, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		if rootless, valid := parseBool(value); valid {
+			return rootless, true
+		}
+	}
+	return false, false
 }
 
 // NewWithPrefix creates a client with an explicit command prefix (for tests).
 func NewWithPrefix(prefix ...string) *Client {
-	return &Client{prefix: append([]string(nil), prefix...)}
+	client := &Client{prefix: append([]string(nil), prefix...), runtime: RuntimeDocker}
+	if len(prefix) > 0 {
+		base := strings.ToLower(filepath.Base(prefix[len(prefix)-1]))
+		if strings.Contains(base, RuntimePodman) {
+			client.runtime = RuntimePodman
+			client.rootless = defaultRootless()
+		}
+	}
+	return client
+}
+
+// NewPodmanWithPrefix creates a Podman client with an explicit prefix and
+// rootless mode (for tests).
+func NewPodmanWithPrefix(rootless bool, prefix ...string) *Client {
+	return &Client{
+		prefix:   append([]string(nil), prefix...),
+		runtime:  RuntimePodman,
+		rootless: rootless,
+	}
 }
 
 func (c *Client) execCmd(args ...string) *exec.Cmd {
@@ -97,7 +279,7 @@ func (c *Client) output(args ...string) (string, error) {
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		return "", &CommandError{Args: args, Err: err, Stderr: stderr.String()}
+		return "", &CommandError{Name: c.name(), Args: args, Err: err, Stderr: stderr.String()}
 	}
 	return strings.TrimRight(stdout.String(), "\r\n"), nil
 }
@@ -122,16 +304,36 @@ func (c *Client) ContainerRunning(name string) bool {
 	return err == nil && out == "true"
 }
 
+// CloneImageRef returns the runtime-appropriate image reference for a clone.
+// Podman stores locally committed images under the localhost registry.
+func (c *Client) CloneImageRef(name string) string {
+	ref := relik.CloneImageRef(name)
+	if c.IsPodman() {
+		return "localhost/" + ref
+	}
+	return ref
+}
+
+// normalizeImageRef qualifies relik clone image references for Podman so
+// unqualified references resolve to local storage instead of a remote registry.
+func (c *Client) normalizeImageRef(ref string) string {
+	if c.IsPodman() &&
+		(strings.HasPrefix(ref, relik.CloneRepo+":") || strings.HasPrefix(ref, relik.CloneRepo+"/")) {
+		return "localhost/" + ref
+	}
+	return ref
+}
+
 // ImageExists reports whether an image reference is present locally.
 func (c *Client) ImageExists(ref string) bool {
-	_, err := c.output("image", "inspect", "-f", "{{.Id}}", ref)
+	_, err := c.output("image", "inspect", "-f", "{{.Id}}", c.normalizeImageRef(ref))
 	return err == nil
 }
 
 // ImageInspectField returns a formatted field from image inspect, or an
 // empty string on error.
 func (c *Client) ImageInspectField(id, format string) string {
-	return c.outputAllowFail("image", "inspect", "-f", format, id)
+	return c.outputAllowFail("image", "inspect", "-f", format, c.normalizeImageRef(id))
 }
 
 // ImageIsRelik reports whether the image carries the relik.image label,
@@ -172,7 +374,7 @@ func (c *Client) PullImage(ref string, stdout, stderr io.Writer) error {
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	if err := cmd.Run(); err != nil {
-		return &CommandError{Args: args, Err: err}
+		return &CommandError{Name: c.name(), Args: args, Err: err}
 	}
 	return nil
 }
@@ -217,6 +419,17 @@ func (c *Client) CreateContainer(opts CreateOptions) error {
 		"--label", "relik.managed=true",
 		"--cap-add", "NET_ADMIN",
 	)
+	if c.Rootless() {
+		// Rootless Podman maps container root to the host user by default.
+		// relik images run as the non-root relik user (UID 1000), so keep-id
+		// maps the host user to that user and keeps bind mounts accessible.
+		args = append(args, "--userns", rootlessUserNS())
+		if selinuxEnforcing() {
+			// Authenticated bind mounts can otherwise be blocked by SELinux
+			// labels on rootless Podman hosts.
+			args = append(args, "--security-opt", "label=disable")
+		}
+	}
 	if !opts.DisableTun {
 		args = append(args, "--device", "/dev/net/tun")
 	}
@@ -240,13 +453,21 @@ func (c *Client) CreateContainer(opts CreateOptions) error {
 	for _, l := range opts.ExtraLabels {
 		args = append(args, "--label", l.Key+"="+l.Value)
 	}
-	args = append(args, opts.Image)
+	args = append(args, c.normalizeImageRef(opts.Image))
 	args = append(args, opts.Command...)
 	_, err := c.output(args...)
 	return err
 }
 
-// PortBinding is a published port binding from docker inspect.
+func selinuxEnforcing() bool {
+	data, err := os.ReadFile("/sys/fs/selinux/enforce")
+	if err != nil {
+		return false
+	}
+	return strings.TrimSpace(string(data)) == "1"
+}
+
+// PortBinding is a published port binding from container inspect.
 type PortBinding struct {
 	HostIP   string `json:"HostIp"`
 	HostPort string `json:"HostPort"`
@@ -392,19 +613,21 @@ func (c *Client) runInteractive(args []string, stdin io.Reader, stdout, stderr i
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	if err := cmd.Run(); err != nil {
-		return &CommandError{Args: args, Err: err}
+		return &CommandError{Name: c.name(), Args: args, Err: err}
 	}
 	return nil
 }
 
 const defaultDockerDetachKeys = "ctrl-^"
 
-// detachKeys returns the Docker detach-key sequence used for interactive
-// exec sessions. Docker's default (ctrl-p,ctrl-q) intercepts Ctrl-P, so use a
-// less common sequence by default and allow an environment override.
+// detachKeys returns the detach-key sequence used for interactive exec
+// sessions. Docker's default (ctrl-p,ctrl-q) intercepts Ctrl-P, so use a less
+// common sequence by default and allow an environment override.
 func detachKeys() string {
-	if keys := strings.TrimSpace(os.Getenv("RELIK_DOCKER_DETACH_KEYS")); keys != "" {
-		return keys
+	for _, key := range []string{"RELIK_DOCKER_DETACH_KEYS", "RELIK_DETACH_KEYS"} {
+		if keys := strings.TrimSpace(os.Getenv(key)); keys != "" {
+			return keys
+		}
 	}
 	return defaultDockerDetachKeys
 }
@@ -431,6 +654,7 @@ func (c *Client) ExecInteractiveWithLog(container, shell, logPath string, stdin 
 
 // CommitContainer commits a container into an image with config changes.
 func (c *Client) CommitContainer(source, image string, changes []string) error {
+	image = c.normalizeImageRef(image)
 	args := []string{"commit"}
 	for _, change := range changes {
 		args = append(args, "--change", change)
@@ -458,8 +682,21 @@ func (c *Client) ListContainers() ([]Container, error) {
 		"--filter", "label=relik.managed=true",
 		"--format", format)
 	if err != nil {
+		if c.IsPodman() && isLabelTemplateError(err) {
+			return c.listContainersWithLabels()
+		}
 		return nil, err
 	}
+	return parseContainerRows(out, 7, c.name(), false)
+}
+
+func isLabelTemplateError(err error) bool {
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "label") || strings.Contains(msg, "template") ||
+		strings.Contains(msg, "can't evaluate") || strings.Contains(msg, "can’t evaluate")
+}
+
+func parseContainerRows(out string, fieldsCount int, runtimeName string, labelsFormat bool) ([]Container, error) {
 	if strings.TrimSpace(out) == "" {
 		return nil, nil
 	}
@@ -469,30 +706,97 @@ func (c *Client) ListContainers() ([]Container, error) {
 		if line == "" {
 			continue
 		}
-		fields := strings.SplitN(line, "|", 7)
-		if len(fields) != 7 {
-			return nil, fmt.Errorf("unexpected docker ps output: %q", line)
+		fields := strings.SplitN(line, "|", fieldsCount)
+		if len(fields) != fieldsCount {
+			return nil, fmt.Errorf("unexpected %s ps output: %q", runtimeName, line)
 		}
-		containers = append(containers, Container{
-			FullName:    fields[0],
-			Image:       fields[1],
-			State:       fields[2],
-			Status:      fields[3],
-			CloneFlag:   fields[4],
-			CloneSource: fields[5],
-			CreatedAt:   fields[6],
-		})
+		row := Container{
+			FullName:  fields[0],
+			Image:     fields[1],
+			State:     fields[2],
+			Status:    fields[3],
+			CreatedAt: fields[fieldsCount-1],
+		}
+		if labelsFormat {
+			labels := parseLabelsField(fields[4])
+			row.CloneFlag = labels["relik.clone"]
+			row.CloneSource = labels["relik.clone.source"]
+		} else {
+			row.CloneFlag = fields[4]
+			row.CloneSource = fields[5]
+		}
+		containers = append(containers, row)
 	}
 	return containers, nil
 }
 
-// ListCloneImageIDs returns IDs of clone images, deduplicated and sorted.
-func (c *Client) ListCloneImageIDs() ([]string, error) {
-	out1, err := c.output("images", "--no-trunc",
-		"--filter", "reference="+relik.CloneRepo+":*",
-		"--format", "{{.ID}}")
+// listContainersWithLabels is a Podman fallback for versions where the
+// .Label template method is unavailable; it uses .Labels instead.
+func (c *Client) listContainersWithLabels() ([]Container, error) {
+	const format = `{{.Names}}|{{.Image}}|{{.State}}|{{.Status}}|{{.Labels}}|{{.CreatedAt}}`
+	out, err := c.output("ps", "-a",
+		"--filter", "label=relik.managed=true",
+		"--format", format)
 	if err != nil {
 		return nil, err
+	}
+	return parseContainerRows(out, 6, c.name(), true)
+}
+
+func parseLabelsField(raw string) map[string]string {
+	labels := map[string]string{}
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return labels
+	}
+	if strings.HasPrefix(raw, "map[") && strings.HasSuffix(raw, "]") {
+		raw = strings.TrimSuffix(strings.TrimPrefix(raw, "map["), "]")
+		for _, item := range strings.Fields(raw) {
+			key, value, ok := strings.Cut(item, ":")
+			if !ok {
+				continue
+			}
+			labels[key] = value
+		}
+		return labels
+	}
+	for _, item := range strings.Split(raw, ",") {
+		key, value, ok := strings.Cut(item, "=")
+		if !ok {
+			continue
+		}
+		labels[strings.TrimSpace(key)] = value
+	}
+	return labels
+}
+
+func canonicalImageID(id string) string {
+	id = strings.TrimSpace(id)
+	return strings.TrimPrefix(id, "sha256:")
+}
+
+// ListCloneImageIDs returns IDs of clone images, deduplicated and sorted.
+func (c *Client) ListCloneImageIDs() ([]string, error) {
+	var outputs []string
+	if c.IsPodman() {
+		for _, ref := range []string{
+			relik.CloneRepo + ":*",
+			"localhost/" + relik.CloneRepo + ":*",
+		} {
+			if out, err := c.output("images", "--no-trunc",
+				"--filter", "reference="+ref,
+				"--format", "{{.ID}}"); err == nil {
+				outputs = append(outputs, out)
+			}
+		}
+	} else {
+		out, err := c.output("images", "--no-trunc",
+			"--filter", "reference="+relik.CloneRepo+":*",
+			"--format", "{{.ID}}")
+		if err != nil {
+			return nil, err
+		}
+		outputs = append(outputs, out)
 	}
 	out2, err := c.output("images", "--no-trunc",
 		"--filter", "label=relik.clone=true",
@@ -500,15 +804,17 @@ func (c *Client) ListCloneImageIDs() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	outputs = append(outputs, out2)
 	seen := map[string]bool{}
 	var ids []string
-	for _, out := range []string{out1, out2} {
+	for _, out := range outputs {
 		for _, line := range strings.Split(out, "\n") {
 			id := strings.TrimSpace(line)
-			if id == "" || seen[id] {
+			key := canonicalImageID(id)
+			if id == "" || seen[key] {
 				continue
 			}
-			seen[id] = true
+			seen[key] = true
 			ids = append(ids, id)
 		}
 	}
@@ -519,7 +825,7 @@ func (c *Client) ListCloneImageIDs() ([]string, error) {
 // ContainersUsingImage returns names of containers created from the image.
 func (c *Client) ContainersUsingImage(ref string) ([]string, error) {
 	out, err := c.output("ps", "-a",
-		"--filter", "ancestor="+ref,
+		"--filter", "ancestor="+c.normalizeImageRef(ref),
 		"--format", "{{.Names}}")
 	if err != nil {
 		return nil, err
@@ -567,7 +873,10 @@ func (c *Client) AllContainerImageIDs() (map[string]bool, error) {
 
 // RemoveImage removes one or more image references.
 func (c *Client) RemoveImage(refs ...string) error {
-	args := append([]string{"image", "rm"}, refs...)
+	args := []string{"image", "rm"}
+	for _, ref := range refs {
+		args = append(args, c.normalizeImageRef(ref))
+	}
 	_, err := c.output(args...)
 	return err
 }

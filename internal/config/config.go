@@ -52,7 +52,8 @@ const (
 	MaxVNCScale = 4
 )
 
-// Default returns the default configuration.
+// Default returns the default configuration. No host directories are mounted
+// by default; mounts are opt-in through the config or --mount.
 func Default() Config {
 	return Config{
 		Image:       buildinfo.DefaultImage,

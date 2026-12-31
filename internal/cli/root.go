@@ -91,7 +91,7 @@ The first run asks a few questions and saves defaults to
   relik start                        # create/start the default container
   relik work                         # create/start/enter the "work" container
   relik enter work
-  relik --mount ~/Projects/CTF:/CTF enter work
+  relik --mount ~/Projects:/Projects enter work
   relik start work --mount ~/scratch:/scratch --logging
   relik --vnc enter desktop          # enable the VNC web desktop on creation
   relik info work                    # show status, VNC URL, and password
@@ -374,6 +374,9 @@ func (a *App) createContainer(client *docker.Client, name, image string, start b
 				"RELIK_VNC_GEOMETRY="+geometry,
 				"RELIK_VNC_SCALE="+strconv.Itoa(scale),
 				"DISPLAY=:1",
+				// Glycin's bubblewrap sandbox cannot nest inside container
+				// sandboxes; keep GTK/Xfce icon loading working.
+				"GLYCIN_DISABLE_SANDBOX=i-know-the-risks",
 			)
 			env = append(env, vncDesktopEnv(scale)...)
 			ports = append(ports, "127.0.0.1::6080")
@@ -522,8 +525,8 @@ func vncCursorSize(scale int) int {
 }
 
 // vncDesktopEnv returns the application scaling variables for a HiDPI NoVNC
-// desktop. They are set on the container so shells opened by docker exec see
-// the same scaling as applications started from the desktop menu.
+// desktop. They are set on the container so shells opened by container exec
+// see the same scaling as applications started from the desktop menu.
 func vncDesktopEnv(scale int) []string {
 	if scale <= 1 {
 		return nil

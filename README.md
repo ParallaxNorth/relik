@@ -3,8 +3,8 @@
 Manage persistent Kali Linux containers from a single self-contained binary.
 
 `relik` is a Go rewrite of the original shell script. It creates persistent
-Docker containers named `relik-<name>`, mounts host directories into them, and
-uses a preconfigured Kali image with common tools installed.
+Docker or Podman containers named `relik-<name>`, mounts host directories into
+them, and uses a preconfigured Kali image with common tools installed.
 
 ## Features
 
@@ -26,9 +26,13 @@ uses a preconfigured Kali image with common tools installed.
   settings, with a modern TUI, workspaces, and optional at-rest encryption.
 - First-run configuration wizard and TOML configuration with host timezone
   inheritance.
-- Works with Docker on Linux, macOS, and Windows. On Linux, if a `docker info`
-  probe reports a permission error, relik runs its Docker commands through
-  `sudo docker`.
+- Works with Docker on Linux, macOS, and Windows, and with Podman including
+  rootless Podman on Linux. On Linux, if a `docker info` probe reports a
+  permission error, relik runs its Docker commands through `sudo docker`.
+  Rootless Podman is always invoked directly as the current user (never
+  through `sudo`) with `--userns=keep-id` so bind mounts and session logging
+  stay writable, and SELinux labeling is disabled automatically when SELinux
+  is enforcing.
 - New containers run as a passwordless non-root `relik` user with automatic
   login and passwordless `sudo`, so tools such as Chromium keep their sandbox
   enabled while privileged commands remain available via `sudo`.
@@ -43,8 +47,11 @@ install with Go:
 go install github.com/ParallaxNorth/relik@latest
 ```
 
-Requirements: Docker Engine or Docker Desktop, the `docker` CLI on `PATH`, and
-on Linux either membership in the `docker` group or `sudo`.
+Requirements: Docker Engine or Docker Desktop (with the `docker` CLI on
+`PATH`, and on Linux either membership in the `docker` group or `sudo`), or
+Podman with the `podman` CLI on `PATH` (rootless Podman on Linux needs no
+root or `sudo`). When both CLIs are installed, Docker is preferred; set
+`RELIK_CONTAINER_RUNTIME=podman` to select Podman explicitly.
 
 The default image `ghcr.io/parallaxnorth/relik:latest` is pulled automatically
 on first use. See the [Installation guide](https://github.com/ParallaxNorth/relik/wiki/Installation)
@@ -69,7 +76,7 @@ relik stop work
 relik rm work
 
 # Create a container with a host mount
-relik --mount ~/Projects/CTF:/CTF enter ctf
+relik --mount ~/Projects:/Projects enter work
 
 # Create a container with the NoVNC web desktop
 relik --vnc enter desktop
@@ -115,7 +122,7 @@ make test      # Go tests
 make vet       # go vet ./...
 make notices   # regenerate THIRD_PARTY_NOTICES
 make cross     # cross-compile release targets into dist/
-make image     # build the container image locally
+make image     # build the container image locally (auto-uses docker or podman; override with CONTAINER_RUNTIME)
 ```
 
 CI checks formatting, vet, tests, notices, builds, and cross-compilation.

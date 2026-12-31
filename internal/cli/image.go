@@ -210,8 +210,12 @@ func splitTags(raw string) []string {
 	return tags
 }
 
+func canonicalImageID(id string) string {
+	return strings.TrimPrefix(strings.TrimSpace(id), "sha256:")
+}
+
 func shortImageID(id string) string {
-	short := strings.TrimPrefix(id, "sha256:")
+	short := canonicalImageID(id)
 	if len(short) > 12 {
 		short = short[:12]
 	}
@@ -236,9 +240,14 @@ func (a *App) pruneCloneImages() error {
 		return dockerFailure("failed to list containers", err)
 	}
 
+	usedCanonical := make(map[string]bool, len(used))
+	for id := range used {
+		usedCanonical[canonicalImageID(id)] = true
+	}
+
 	removed, skipped := 0, 0
 	for _, id := range ids {
-		if used[id] {
+		if used[id] || usedCanonical[canonicalImageID(id)] {
 			continue
 		}
 		tags := splitTags(client.ImageInspectField(id, `{{range .RepoTags}}{{.}}|{{end}}`))

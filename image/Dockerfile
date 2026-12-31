@@ -5,7 +5,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
     LC_ALL=C.UTF-8 \
     SHELL=/usr/bin/zsh \
-    TERM=xterm-256color
+    TERM=xterm-256color \
+    GLYCIN_DISABLE_SANDBOX=i-know-the-risks
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
