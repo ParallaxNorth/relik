@@ -11,6 +11,11 @@ them, and uses a preconfigured Kali image with common tools installed.
 - Single static binary for Linux, macOS, and Windows (`amd64` and `arm64`).
 - Persistent containers with `enter`, `exec`, `start`, `stop`, `rm`, `list`,
   `info`, cloning, and clone-image pruning.
+- `pull` to fetch or refresh the configured container image from the registry
+  before creating new containers.
+- Best-effort "new image available" notices on `info`, `list`, `enter`, `start`,
+  and `agent opencode` when the registry tag has a newer digest (disable with
+  `RELIK_NO_UPDATE_CHECK=1`).
 - Non-interactive command execution with `exec` (working directory, environment
   variables, stdin, and automatic TTY detection) for scripts and external agent
   harnesses.
@@ -82,6 +87,9 @@ relik exec work --workdir /home/relik --env FOO=bar -- sh -c 'echo "$FOO"'
 
 # Run OpenCode inside a container with host credentials imported
 relik --mount "$PWD:$PWD" agent opencode work
+
+# Pull/update the configured image for new containers
+relik pull
 
 # Manage it
 relik info work

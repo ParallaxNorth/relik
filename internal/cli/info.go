@@ -259,6 +259,7 @@ func (a *App) containerInfo(name string) error {
 			a.UI.Printf("  %s", m.VolumeSpec())
 		}
 	}
+	a.notifyImageUpdate(image)
 	return nil
 }
 

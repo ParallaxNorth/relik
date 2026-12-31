@@ -367,14 +367,34 @@ func (c *Client) ImageRepoTags(id string) []string {
 	return tags
 }
 
+// ImageRepoDigests returns the repository digests attached to an image.
+func (c *Client) ImageRepoDigests(id string) []string {
+	raw := c.ImageInspectField(id, "{{range .RepoDigests}}{{.}}|{{end}}")
+	if raw == "" {
+		return nil
+	}
+	var digests []string
+	for _, digest := range strings.Split(raw, "|") {
+		if digest != "" {
+			digests = append(digests, digest)
+		}
+	}
+	return digests
+}
+
 // PullImage pulls an image, streaming progress to the given writers.
 func (c *Client) PullImage(ref string, stdout, stderr io.Writer) error {
 	args := []string{"pull", ref}
 	cmd := c.execCmd(args...)
 	cmd.Stdout = stdout
-	cmd.Stderr = stderr
+	var errBuf bytes.Buffer
+	if stderr != nil {
+		cmd.Stderr = io.MultiWriter(stderr, &errBuf)
+	} else {
+		cmd.Stderr = &errBuf
+	}
 	if err := cmd.Run(); err != nil {
-		return &CommandError{Name: c.name(), Args: args, Err: err}
+		return &CommandError{Name: c.name(), Args: args, Err: err, Stderr: errBuf.String()}
 	}
 	return nil
 }

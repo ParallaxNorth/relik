@@ -17,6 +17,7 @@ func newTestApp(t *testing.T) (*App, *bytes.Buffer, *bytes.Buffer) {
 	t.Setenv("RELIK_DATA_DIR", filepath.Join(t.TempDir(), "data"))
 	var out, errOut bytes.Buffer
 	app := &App{UI: ui.New(&out, &errOut), stdin: strings.NewReader("")}
+	app.checkImageUpdate = func(string) (bool, error) { return false, nil }
 	return app, &out, &errOut
 }
 
@@ -94,6 +95,7 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{"agent", "opencode", "a", "b"}, "usage: relik agent opencode [NAME] [-- ARGS...]"},
 		{[]string{"agent", "opencode", "bad name"}, "invalid name 'bad name'"},
 		{[]string{"agent", "opencode", "work", "--workdir", "relative"}, "must be an absolute container path"},
+		{[]string{"pull", "one", "two"}, "usage: relik pull [IMAGE]"},
 	}
 	for _, tc := range tests {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {

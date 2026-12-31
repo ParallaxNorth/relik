@@ -24,6 +24,7 @@ type fakeDockerPaths struct {
 	state    string
 	runArgs  string
 	execArgs string
+	pullArgs string
 	calls    string
 }
 
@@ -56,6 +57,19 @@ if [ "$1" = "run" ]; then
   : > "$FAKE_DOCKER_STATE"
   exit 0
 fi
+if [ "$1" = "pull" ]; then
+  printf '%s\n' "$@" > "$FAKE_DOCKER_PULL_ARGS"
+  if [ -n "${FAKE_DOCKER_PULL_STDERR:-}" ]; then
+    printf '%s\n' "$FAKE_DOCKER_PULL_STDERR" >&2
+  fi
+  exit "${FAKE_DOCKER_PULL_EXIT:-0}"
+fi
+if [ "$1" = "ps" ]; then
+  if [ -n "${FAKE_DOCKER_PS_OUTPUT:-}" ]; then
+    printf '%s\n' "$FAKE_DOCKER_PS_OUTPUT"
+  fi
+  exit 0
+fi
 if [ "$1" = "exec" ]; then
   printf '%s\n' "$@" > "$FAKE_DOCKER_EXEC_ARGS"
   exit "${FAKE_DOCKER_EXEC_EXIT:-0}"
@@ -76,6 +90,7 @@ func newFakeDocker(t *testing.T, inspect docker.ContainerInspect) (*docker.Clien
 		state:    filepath.Join(dir, "created"),
 		runArgs:  filepath.Join(dir, "run-args.txt"),
 		execArgs: filepath.Join(dir, "exec-args.txt"),
+		pullArgs: filepath.Join(dir, "pull-args.txt"),
 		calls:    filepath.Join(dir, "calls.txt"),
 	}
 	data, err := json.Marshal([]docker.ContainerInspect{inspect})
@@ -93,6 +108,7 @@ func newFakeDocker(t *testing.T, inspect docker.ContainerInspect) (*docker.Clien
 	t.Setenv("FAKE_DOCKER_STATE", paths.state)
 	t.Setenv("FAKE_DOCKER_RUN_ARGS", paths.runArgs)
 	t.Setenv("FAKE_DOCKER_EXEC_ARGS", paths.execArgs)
+	t.Setenv("FAKE_DOCKER_PULL_ARGS", paths.pullArgs)
 	t.Setenv("FAKE_DOCKER_CALLS", paths.calls)
 	return docker.NewWithPrefix(script), paths
 }

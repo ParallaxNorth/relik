@@ -176,6 +176,9 @@ func (a *App) startContainer(name string) error {
 		}
 		a.UI.Successf("Created and started '%s'.", name)
 	}
+	if inspect, inspectErr := client.InspectContainer(cname); inspectErr == nil {
+		a.notifyImageUpdate(inspect.Config.Image)
+	}
 	a.UI.Infof("Use 'relik enter %s' to enter it.", name)
 	return nil
 }
@@ -353,19 +356,27 @@ func (a *App) listContainers(clonesOnly bool) error {
 
 	if len(rows) == 0 {
 		a.UI.Printf("No relik containers.")
+		a.notifyImageUpdate(a.image)
 		return nil
 	}
 	widths := []int{18, 7, 14, 26, 9, 0}
 	a.printHeader(widths, []string{"NAME", "TYPE", "CLONE OF", "IMAGE", "STATE", "STATUS"})
+	var images []string
 	for _, r := range rows {
 		kind := "base"
 		if r.isClone {
 			kind = "clone"
+		} else {
+			images = append(images, r.image)
 		}
 		a.printRow(widths, []string{r.name, kind, r.source, r.image, r.state, r.status}, []cellStyle{
 			a.UI.Accent, a.kindStyle(r.isClone), nil, nil, a.stateStyle(r.state), nil,
 		})
 	}
+	if len(images) == 0 {
+		images = append(images, a.image)
+	}
+	a.notifyImageUpdate(images...)
 	return nil
 }
 

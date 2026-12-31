@@ -310,6 +310,7 @@ func (a *App) runAgentOpenCode(name string, opts agentRunOptions) error {
 		return err
 	}
 	a.syncOpenCodeCredentials(client, name, cname, opencodePath, opts.SyncAuth)
+	a.notifyImageUpdate(inspect.Config.Image)
 	workdir := opts.Workdir
 	if workdir == "" {
 		workdir = containerWorkdirForHostCwd(inspect)

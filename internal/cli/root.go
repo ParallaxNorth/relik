@@ -50,6 +50,7 @@ type App struct {
 
 	detectDisplay      func() (display.Info, error)
 	exportOpenCodeAuth func() ([]byte, bool, error)
+	checkImageUpdate   func(ref string) (bool, error)
 
 	dockerClient *docker.Client
 }
@@ -96,6 +97,7 @@ The first run asks a few questions and saves defaults to
   relik exec work -- id
   relik exec work --workdir /home/relik --env FOO=bar -- sh -c 'echo "$FOO"'
   relik agent opencode work     # run OpenCode inside the container
+  relik pull                    # pull/update the configured image
   relik start work --mount ~/scratch:/scratch --logging
   relik --vnc enter desktop          # enable the VNC web desktop on creation
   relik info work                    # show status, VNC URL, and password
@@ -161,6 +163,7 @@ The first run asks a few questions and saves defaults to
 		newEnterCmd(app),
 		newExecCmd(app),
 		newAgentCmd(app),
+		newPullCmd(app),
 		newStartCmd(app),
 		newStopCmd(app),
 		newRemoveCmd(app),
@@ -619,6 +622,7 @@ func (a *App) enterContainer(name string) error {
 			}
 		}
 	}
+	a.notifyImageUpdate(inspect.Config.Image)
 	// The container was created above; inspect data is only needed to
 	// assemble the info file when a logging preference is being persisted.
 	logging := a.logging
