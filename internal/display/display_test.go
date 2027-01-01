@@ -99,6 +99,95 @@ func TestParseWlrRandrEnabledOutput(t *testing.T) {
 	}
 }
 
+func TestParseMacOSJSONDisplay(t *testing.T) {
+	data := []byte(`{
+		"SPDisplaysDataType": [{
+			"_name": "Apple M1 Pro",
+			"spdisplays_ndrvs": [
+				{
+					"_name": "External Display",
+					"spdisplays_online": "spdisplays_yes",
+					"spdisplays_main": "spdisplays_no",
+					"spdisplays_pixelresolution": "spdisplays_1920x1080",
+					"spdisplays_resolution": "1920 x 1080 @ 60.00Hz"
+				},
+				{
+					"_name": "Color LCD",
+					"spdisplays_online": "spdisplays_yes",
+					"spdisplays_main": "spdisplays_yes",
+					"spdisplays_pixelresolution": "spdisplays_3024x1964",
+					"spdisplays_resolution": "1512 x 982 @ 60.00Hz",
+					"spdisplays_retina": "spdisplays_yes"
+				}
+			]
+		}]
+	}`)
+	got, err := parseMacOS(data)
+	if err != nil {
+		t.Fatalf("parseMacOS error: %v", err)
+	}
+	if got.Width != 3024 || got.Height != 1964 || got.Scale != 2 {
+		t.Errorf("info = %+v, want 3024x1964 scale 2", got)
+	}
+	if got.DefaultScale() != 2 {
+		t.Errorf("DefaultScale() = %d, want 2", got.DefaultScale())
+	}
+}
+
+func TestParseMacOSTextDisplay(t *testing.T) {
+	data := []byte(`Graphics/Displays:
+
+    Apple M1:
+
+      Chipset Model: Apple M1
+      Displays:
+        Color LCD:
+          Display Type: Built-In Liquid Retina Display
+          Resolution: 3024 x 1964 Retina
+          UI Looks like: 1512 x 982 @ 60.00Hz
+          Main Display: Yes
+          Online: Yes
+`)
+	got, err := parseMacOS(data)
+	if err != nil {
+		t.Fatalf("parseMacOS error: %v", err)
+	}
+	if got.Width != 3024 || got.Height != 1964 || got.Scale != 2 {
+		t.Errorf("info = %+v, want 3024x1964 scale 2", got)
+	}
+}
+
+func TestParseMacOSBounds(t *testing.T) {
+	got, err := parseMacOSBounds([]byte("0, 0, 1512, 982\n"))
+	if err != nil {
+		t.Fatalf("parseMacOSBounds error: %v", err)
+	}
+	if got.Width != 1512 || got.Height != 982 {
+		t.Errorf("info = %+v, want 1512x982", got)
+	}
+}
+
+func TestParseWindowsDisplay(t *testing.T) {
+	got, err := parseWindows([]byte(`{"width":3840,"height":2160,"dpi":192.0}` + "\r\n"))
+	if err != nil {
+		t.Fatalf("parseWindows error: %v", err)
+	}
+	if got.Width != 3840 || got.Height != 2160 || got.Scale != 2 {
+		t.Errorf("info = %+v, want 3840x2160 scale 2", got)
+	}
+	if got.DefaultScale() != 2 {
+		t.Errorf("DefaultScale() = %d, want 2", got.DefaultScale())
+	}
+
+	got, err = parseWindows([]byte(`{"width":1920,"height":1080,"dpi":96}`))
+	if err != nil {
+		t.Fatalf("parseWindows error: %v", err)
+	}
+	if got.Width != 1920 || got.Height != 1080 || got.Scale != 1 {
+		t.Errorf("info = %+v, want 1920x1080 scale 1", got)
+	}
+}
+
 func TestDefaultScale(t *testing.T) {
 	tests := []struct {
 		name string
